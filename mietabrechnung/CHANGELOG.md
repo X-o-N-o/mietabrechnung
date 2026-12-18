@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1
+
+- Übersicht: Kennzahlen **„Nebenkosten gesamt“** (alle Hauskosten des Monats) und
+  **„Nebenkosten Mieter“** (was die Mieter davon tatsächlich zahlen, mit Betrag je Mieter).
+
 ## 1.4.0
 
 - Neu: Posten können als **„In der Miete enthalten“** markiert werden (z. B. Grundsteuer,

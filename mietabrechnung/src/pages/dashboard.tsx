@@ -22,12 +22,15 @@ export default function Dashboard() {
   const prev = report.months[report.months.length - 2];
   const tenants = report.persons.filter((p) => p.role === "tenant");
   const owners = report.persons.filter((p) => p.role === "owner");
-  const totalShares = report.persons.reduce((s, p) => s + p.shares, 0);
   const itemById = new Map(items.map((i) => [i.id, i]));
   const monthCosts = Object.entries(cur.byItem)
     .map(([id, amount]) => ({ item: itemById.get(Number(id)), amount }))
     .filter((c) => c.item)
     .sort((a, b) => b.amount - a.amount);
+  // Alle Hauskosten des Monats (umlagefähig + in der Miete enthalten) und was davon die Mieter tatsächlich zahlen
+  const houseTotal = cur.costTotal + cur.includedTotal;
+  const prevHouseTotal = prev ? prev.costTotal + prev.includedTotal : 0;
+  const tenantCosts = tenants.reduce((s, t) => s + cur.persons[t.id].costs, 0);
   const catById = new Map(categories.map((c) => [c.id, c]));
   // Durchschnitt nur über Monate, in denen überhaupt Kosten anfielen (sonst verfälschen Monate vor dem ersten Posten)
   const costMonths = report.months.filter((m) => m.costTotal !== 0).length;
@@ -93,22 +96,30 @@ export default function Dashboard() {
       {/* Kennzahlen */}
       <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat
-          label="Nebenkosten Haus"
-          value={formatEuro(cur.costTotal)}
+          label="Nebenkosten gesamt"
+          value={formatEuro(houseTotal)}
           hint={
-            <>
-              <Delta value={percentChange(cur.costTotal, prev?.costTotal ?? 0)} /> zum Vormonat
-            </>
+            cur.includedTotal ? (
+              `ganzes Haus · davon ${formatEuro(cur.includedTotal)} in der Miete enthalten`
+            ) : (
+              <>
+                ganzes Haus · <Delta value={percentChange(houseTotal, prevHouseTotal)} /> zum Vormonat
+              </>
+            )
           }
         />
         <Stat
-          label="Je Anteil"
-          value={formatEuro(totalShares ? Math.round(cur.costTotal / totalShares) : 0)}
-          hint={`${totalShares} Anteile im Haus`}
+          label="Nebenkosten Mieter"
+          value={formatEuro(tenantCosts)}
+          hint={
+            tenants.length
+              ? tenants.map((t) => `${t.name} ${formatEuro(cur.persons[t.id].costs)}`).join(" · ")
+              : "keine Mieter angelegt"
+          }
         />
         <Stat label="Gesamtmiete" value={formatEuro(cur.rentTotal)} hint={cur.rentTotal ? "für alle Mieter" : <Link href="/miete" className="text-accent">Miete festlegen →</Link>} />
         <Stat
-          label="Ø Nebenkosten"
+          label="Ø umlagefähig"
           value={formatEuro(avgCosts)}
           hint={costMonths >= 12 ? "pro Monat, letzte 12 Monate" : `pro Monat, über ${costMonths} Monat${costMonths === 1 ? "" : "e"} mit Kosten`}
         />
