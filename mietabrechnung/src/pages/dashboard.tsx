@@ -7,6 +7,7 @@ import { Avatar, Badge, Button, Card, CardHeader, Delta, Dot, Empty, MonthPicker
 import { ItemDialog } from "@/components/dialogs";
 import { MonthlyCostsChart } from "@/components/charts";
 import { QuarterForecastCard } from "@/components/quarters";
+import { cn } from "@/lib/cn";
 
 export default function Dashboard() {
   const [month, setMonth] = useState(currentMonth);
@@ -132,7 +133,7 @@ export default function Dashboard() {
         <Card className="flex flex-col lg:col-span-2">
           <CardHeader
             title="Posten im Monat"
-            subtitle={`${monthCosts.length} Posten · ${formatEuro(cur.costTotal)}`}
+            subtitle={`${monthCosts.length} Posten · ${formatEuro(cur.costTotal)}${cur.includedTotal ? ` · + ${formatEuro(cur.includedTotal)} in Miete` : ""}`}
             action={
               <Link href="/nebenkosten" className="flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
                 Alle <ArrowRight className="h-3.5 w-3.5" />
@@ -166,10 +167,12 @@ export default function Dashboard() {
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium">{cat?.name ?? "Unbekannt"}</p>
                           <p className="truncate text-xs text-subtle">
-                            {[info.label + (c!.interval > 1 ? " · anteilig" : ""), c!.description].filter(Boolean).join(" · ")}
+                            {[c!.inRent ? "in Miete enthalten" : "", info.label + (c!.interval > 1 ? " · anteilig" : ""), c!.description]
+                              .filter(Boolean)
+                              .join(" · ")}
                           </p>
                         </div>
-                        <span className="text-sm font-medium tnum">{formatEuro(amount)}</span>
+                        <span className={cn("text-sm font-medium tnum", c!.inRent && "text-subtle")}>{formatEuro(amount)}</span>
                       </button>
                     </li>
                   );

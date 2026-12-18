@@ -79,7 +79,7 @@ export function expandItems(items: Item[], from: string, to: string): Charge[] {
     const end = Math.min(item.endMonth ? monthIndex(item.endMonth) : Infinity, hi);
     const push = (idx: number, amount: number) => {
       if (idx >= lo && idx <= end && amount !== 0)
-        out.push({ itemId: item.id, categoryId: item.categoryId, month: monthFromIndex(idx), amount });
+        out.push({ itemId: item.id, categoryId: item.categoryId, month: monthFromIndex(idx), amount, inRent: item.inRent });
     };
 
     if (item.interval === 0) {
@@ -117,13 +117,13 @@ export function buildReport(
   const shares = persons.map((p) => p.shares);
 
   const catMap = new Map(
-    categories.map((c) => [c.id, { id: c.id, name: c.name, color: c.color, total: 0, perPerson: {} as Record<number, number> }]),
+    categories.map((c) => [c.id, { id: c.id, name: c.name, color: c.color, total: 0, included: 0, perPerson: {} as Record<number, number> }]),
   );
-  const totals = { rent: 0, costs: 0, perPerson: {} as Record<number, PersonAmounts> };
+  const totals = { rent: 0, costs: 0, included: 0, perPerson: {} as Record<number, PersonAmounts> };
   for (const p of persons) totals.perPerson[p.id] = emptyAmounts();
 
   const months: MonthReport[] = monthRange(from, to).map((month) => {
-    const mr: MonthReport = { month, rentTotal: 0, costTotal: 0, byCategory: {}, byItem: {}, persons: {} };
+    const mr: MonthReport = { month, rentTotal: 0, costTotal: 0, includedTotal: 0, byCategory: {}, byItem: {}, persons: {} };
     for (const p of persons) mr.persons[p.id] = emptyAmounts();
 
     // Miete: Gesamtbetrag zu gleichen Teilen auf die Mieter
@@ -134,6 +134,14 @@ export function buildReport(
     // Nebenkosten: jede Monatsbelastung nach Anteilen auf alle Personen
     for (const c of charges) {
       if (c.month !== month) continue;
+      if (c.inRent) {
+        // In der Miete enthalten: zählt zu den Hauskosten, wird aber niemandem berechnet
+        mr.includedTotal += c.amount;
+        mr.byItem[c.itemId] = (mr.byItem[c.itemId] ?? 0) + c.amount;
+        const cat = catMap.get(c.categoryId);
+        if (cat) cat.included += c.amount;
+        continue;
+      }
       mr.costTotal += c.amount;
       mr.byCategory[c.categoryId] = (mr.byCategory[c.categoryId] ?? 0) + c.amount;
       mr.byItem[c.itemId] = (mr.byItem[c.itemId] ?? 0) + c.amount;
@@ -156,6 +164,7 @@ export function buildReport(
     }
     totals.rent += mr.rentTotal;
     totals.costs += mr.costTotal;
+    totals.included += mr.includedTotal;
     return mr;
   });
 
@@ -164,7 +173,7 @@ export function buildReport(
     to,
     persons,
     months,
-    categories: [...catMap.values()].filter((c) => c.total !== 0),
+    categories: [...catMap.values()].filter((c) => c.total !== 0 || c.included !== 0),
     totals,
   };
 }

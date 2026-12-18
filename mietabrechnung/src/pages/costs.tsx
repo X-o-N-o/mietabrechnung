@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Pencil, Plus, Receipt, Repeat, Trash2, TrendingUp, Zap } from "lucide-react";
+import { KeyRound, Pencil, Plus, Receipt, Repeat, Trash2, TrendingUp, Zap } from "lucide-react";
 import type { Item } from "@shared/types.ts";
 import { amountAt } from "@shared/calc.ts";
 import { api, useApiMutation, useCategories, useItems, usePersons, useReport } from "@/lib/api";
@@ -48,6 +48,7 @@ export default function CostsPage() {
   }, [items, category, categories]);
 
   const monthTotal = report?.months[0]?.costTotal ?? 0;
+  const monthIncluded = report?.months[0]?.includedTotal ?? 0;
   const editing = items.find((i) => i.id === dialog.itemId) ?? null;
   const changing = items.find((i) => i.id === amountDialog.itemId) ?? null;
 
@@ -60,7 +61,15 @@ export default function CostsPage() {
       </PageHeader>
 
       <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-3">
-        <Stat label={`Nebenkosten ${monthLabel(now)}`} value={formatEuro(monthTotal)} hint="ganzes Haus, Jahres- und Quartalsposten anteilig" />
+        <Stat
+          label={`Nebenkosten ${monthLabel(now)}`}
+          value={formatEuro(monthTotal)}
+          hint={
+            monthIncluded
+              ? `umlagefähig · dazu ${formatEuro(monthIncluded)} in der Miete enthalten`
+              : "ganzes Haus, Jahres- und Quartalsposten anteilig"
+          }
+        />
         <Stat label="Je Anteil" value={formatEuro(totalShares ? Math.round(monthTotal / totalShares) : 0)} hint={`bei ${totalShares} Anteilen`} />
         <Stat
           className="col-span-2 lg:col-span-1"
@@ -141,6 +150,11 @@ export default function CostsPage() {
                               ) : (
                                 <Badge className="shrink-0">{info.label}</Badge>
                               )}
+                              {i.inRent && (
+                                <Badge className="shrink-0 gap-1" >
+                                  <KeyRound className="h-3 w-3" /> in Miete
+                                </Badge>
+                              )}
                               <span className="truncate">
                                 {[
                                   i.description,
@@ -153,7 +167,11 @@ export default function CostsPage() {
                               </span>
                             </p>
                             <p className="whitespace-nowrap text-xs text-subtle tnum">
-                              {i.interval > 1
+                              {i.inRent
+                                ? i.interval > 1
+                                  ? `≈ ${formatEuro(perMonth)} / Monat · nicht umgelegt`
+                                  : "nicht umgelegt"
+                                : i.interval > 1
                                 ? `≈ ${formatEuro(perMonth)} / Monat`
                                 : totalShares > 0
                                   ? `${formatEuro(Math.round(current / totalShares))} je Anteil`

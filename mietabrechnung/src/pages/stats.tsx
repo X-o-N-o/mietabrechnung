@@ -48,6 +48,7 @@ export default function StatsPage() {
               hint={
                 <>
                   <Delta value={percentChange(total, prevTotal)} /> zu {year - 1}
+                  {report.totals.included !== 0 && <> · dazu {formatEuro(report.totals.included)} in der Miete enthalten</>}
                 </>
               }
             />

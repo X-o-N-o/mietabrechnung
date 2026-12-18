@@ -46,7 +46,7 @@ export default function SettlementPage() {
 
   const persons = report.persons;
   const tenants = persons.filter((p) => p.role === "tenant");
-  const empty = report.totals.costs === 0 && report.totals.rent === 0;
+  const empty = report.totals.costs === 0 && report.totals.rent === 0 && report.totals.included === 0;
 
   return (
     <>
@@ -102,7 +102,9 @@ export default function SettlementPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {report.categories.map((c) => (
+                  {report.categories
+                    .filter((c) => c.total !== 0)
+                    .map((c) => (
                     <tr key={c.id}>
                       <td className="py-2.5">
                         <span className="flex items-center gap-2">
@@ -119,7 +121,8 @@ export default function SettlementPage() {
                     </tr>
                   ))}
                 </tbody>
-                <tfoot className="text-sm">
+                {/* tbody statt tfoot: sonst rutscht der Block „in der Miete enthalten“ vor die Summen */}
+                <tbody className="text-sm">
                   <SumRow label="Summe Nebenkosten" house={report.totals.costs} values={persons.map((p) => report.totals.perPerson[p.id].costs)} />
                   <SumRow
                     label="Miete"
@@ -133,7 +136,39 @@ export default function SettlementPage() {
                     values={persons.map((p) => report.totals.perPerson[p.id].total)}
                     owners={persons.map((p) => p.role === "owner")}
                   />
-                </tfoot>
+                </tbody>
+                {report.totals.included !== 0 && (
+                  <tbody className="divide-y divide-line">
+                    <tr>
+                      <td colSpan={2 + persons.length} className="pb-2 pt-6 text-[12px] font-medium uppercase tracking-wide text-subtle">
+                        In der Miete enthalten · wird nicht umgelegt
+                      </td>
+                    </tr>
+                    {report.categories
+                      .filter((c) => c.included !== 0)
+                      .map((c) => (
+                        <tr key={c.id} className="text-muted">
+                          <td className="py-2.5">
+                            <span className="flex items-center gap-2">
+                              <Dot color={c.color} />
+                              {c.name}
+                            </span>
+                          </td>
+                          <td className="py-2.5 text-right tnum">{formatEuro(c.included)}</td>
+                          {persons.map((p) => (
+                            <td key={p.id} className="py-2.5 text-right text-subtle">
+                              –
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    <tr className="font-medium">
+                      <td className="py-2.5">Summe in der Miete enthalten</td>
+                      <td className="py-2.5 text-right tnum">{formatEuro(report.totals.included)}</td>
+                      <td colSpan={persons.length} />
+                    </tr>
+                  </tbody>
+                )}
               </table>
             </div>
           </Card>

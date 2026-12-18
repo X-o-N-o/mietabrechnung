@@ -43,6 +43,8 @@ export interface Item {
   startMonth: string; // erste Fälligkeit
   endMonth: string | null; // letzter berechneter Monat (einschließlich)
   source: "ostrom" | null; // Beträge werden automatisch abgerufen
+  /** In der Miete enthalten: zählt zu den Hauskosten, wird den Mietern aber nicht berechnet */
+  inRent: boolean;
   amounts: ItemAmount[]; // aufsteigend nach validFrom
 }
 
@@ -59,6 +61,7 @@ export interface Charge {
   categoryId: number;
   month: string;
   amount: number;
+  inRent?: boolean;
 }
 
 export interface PersonAmounts {
@@ -70,7 +73,10 @@ export interface PersonAmounts {
 export interface MonthReport {
   month: string;
   rentTotal: number;
+  /** umlagefähige Nebenkosten des Hauses (werden nach Anteilen verteilt) */
   costTotal: number;
+  /** Hauskosten, die in der Miete enthalten sind (nicht umgelegt) */
+  includedTotal: number;
   byCategory: Record<number, number>;
   byItem: Record<number, number>;
   persons: Record<number, PersonAmounts>;
@@ -80,7 +86,8 @@ export interface CategoryReport {
   id: number;
   name: string;
   color: string;
-  total: number;
+  total: number; // umlagefähig
+  included: number; // in der Miete enthalten, nicht umgelegt
   perPerson: Record<number, number>;
 }
 
@@ -90,7 +97,7 @@ export interface Report {
   persons: Person[];
   months: MonthReport[];
   categories: CategoryReport[];
-  totals: { rent: number; costs: number; perPerson: Record<number, PersonAmounts> };
+  totals: { rent: number; costs: number; included: number; perPerson: Record<number, PersonAmounts> };
 }
 
 /** Zusammenfassung eines Kalenderquartals – Grundlage für den prognostizierten Quartalsabschlag */

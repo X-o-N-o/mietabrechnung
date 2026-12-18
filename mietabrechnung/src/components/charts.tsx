@@ -30,7 +30,7 @@ function TooltipBox({ title, rows, total }: { title: string; rows: { name: strin
 
 /** Gestapelte Monatsbalken der Nebenkosten nach Kategorie. */
 export function MonthlyCostsChart({ report, height = 260 }: { report: Report; height?: number }) {
-  const cats = report.categories;
+  const cats = report.categories.filter((c) => c.total !== 0);
   const data = report.months.map((m) => ({
     month: m.month,
     total: m.costTotal,
@@ -76,7 +76,7 @@ export function MonthlyCostsChart({ report, height = 260 }: { report: Report; he
 
 /** Ringdiagramm der Nebenkosten nach Kategorie, mit Legende. */
 export function CategoryDonut({ report }: { report: Report }) {
-  const data = [...report.categories].sort((a, b) => b.total - a.total);
+  const data = report.categories.filter((c) => c.total !== 0).sort((a, b) => b.total - a.total);
   const total = data.reduce((s, c) => s + c.total, 0);
 
   return (

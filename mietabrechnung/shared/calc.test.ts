@@ -78,7 +78,7 @@ test("buildReport: Miete nur Mieter, Nebenkosten durch 4, Summen konsistent", ()
 });
 
 const item = (p: Partial<Item>): Item => ({
-  id: 1, categoryId: 1, description: "", note: "", interval: 1, startMonth: "2026-01", endMonth: null, source: null,
+  id: 1, categoryId: 1, description: "", note: "", interval: 1, startMonth: "2026-01", endMonth: null, source: null, inRent: false,
   amounts: [{ id: 1, validFrom: "2026-01", amount: 10000 }], ...p,
 });
 const sumBy = (cs: { month: string; amount: number }[]) =>
@@ -159,4 +159,24 @@ test("buildQuarters: Quartalssummen ergeben die Jahressumme, Status und Prognose
 test("buildQuarters: unvollständige Quartale werden weggelassen", () => {
   const report = buildReport("2026-12", "2027-04", persons, cats, [], []);
   assert.deepEqual(buildQuarters(report, "2026-12").map((q) => q.key), ["2027-Q1"]);
+});
+
+test("inRent: in der Miete enthaltene Posten zählen zu den Hauskosten, aber nicht zum Mieteranteil", () => {
+  const items = [
+    item({ id: 1, interval: 1, startMonth: "2026-12", amounts: [{ id: 1, validFrom: "2026-12", amount: 13000 }] }),
+    item({ id: 2, categoryId: 2, interval: 12, startMonth: "2026-12", inRent: true, amounts: [{ id: 2, validFrom: "2026-12", amount: 43033 }] }),
+  ];
+  const report = buildReport("2027-01", "2027-12", persons, cats, [], expandItems(items, "2027-01", "2027-12"));
+  assert.equal(report.totals.costs, 12 * 13000);
+  // Jan–Nov 2027 gehören zur Periode Dez 2026–Nov 2027, Dez 2027 zur nächsten: zusammen ein voller Jahresbetrag
+  assert.equal(report.totals.included, 43033);
+  for (const p of persons) assert.equal(report.totals.perPerson[p.id].costs, 3 * 13000);
+  const grund = report.categories.find((c) => c.id === 2)!;
+  assert.equal(grund.total, 0);
+  assert.equal(grund.included, 43033);
+  assert.deepEqual(grund.perPerson, {});
+  assert.equal(report.months[0].costTotal, 13000);
+  assert.ok(report.months[0].includedTotal > 0 && report.months[0].byItem[2] === report.months[0].includedTotal);
+  // Quartalsabschlag enthält nur umlagefähige Kosten
+  assert.equal(buildQuarters(report, "2027-01")[0].costTotal, 3 * 13000);
 });

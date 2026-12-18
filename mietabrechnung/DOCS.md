@@ -21,6 +21,12 @@ Erfasst die Miete und die Nebenkosten des ganzen Hauses und teilt sie auf.
 
 Änderungen an Personen oder Anteilen wirken sich rückwirkend auf alle Monate aus.
 
+## In der Miete enthaltene Kosten
+
+Nicht alle Hauskosten werden umgelegt. Ein Posten mit dem Haken **„In der Miete enthalten“** wird
+erfasst und ausgewiesen, aber niemandem berechnet: Er erhöht weder den Nebenkosten-Anteil der
+Mieter noch den Quartalsabschlag. In der Endabrechnung stehen diese Kosten in einem eigenen Block.
+
 ## Quartalsabschlag (Prognose)
 
 Weil wiederkehrende Posten automatisch weiterlaufen, kennt die App auch die Kosten künftiger

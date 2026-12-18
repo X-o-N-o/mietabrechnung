@@ -158,9 +158,10 @@ const INTERVALS = [0, 1, 3, 6, 12];
 function getItems(): Item[] {
   const items = db
     .prepare(
-      "SELECT id, category_id AS categoryId, description, note, interval, start_month AS startMonth, end_month AS endMonth, source FROM items ORDER BY start_month, id",
+      "SELECT id, category_id AS categoryId, description, note, interval, start_month AS startMonth, end_month AS endMonth, source, in_rent AS inRent FROM items ORDER BY start_month, id",
     )
     .all() as unknown as Item[];
+  for (const i of items) i.inRent = Boolean(i.inRent);
   const amounts = db
     .prepare("SELECT id, item_id AS itemId, valid_from AS validFrom, amount FROM item_amounts ORDER BY valid_from")
     .all() as unknown as (ItemAmount & { itemId: number })[];
@@ -178,6 +179,7 @@ function itemInput(b: any) {
   if (source && !ostromConfig()) throw new HttpError(400, "Ostrom ist nicht eingerichtet");
   return {
     source,
+    inRent: b.inRent === true ? 1 : 0,
     categoryId: int(b.categoryId, "Kategorie"),
     description: str(b.description, "Beschreibung", { required: false }),
     note: str(b.note, "Notiz", { required: false, max: 1000 }),
@@ -208,8 +210,8 @@ app.post(
     const amount = i.source ? 0 : int(req.body.amount, "Betrag");
     const created = inTransaction(() => {
       const r = db
-        .prepare("INSERT INTO items (category_id, description, note, interval, start_month, end_month, source) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .run(i.categoryId, i.description, i.note, i.interval, i.startMonth, i.endMonth, i.source);
+        .prepare("INSERT INTO items (category_id, description, note, interval, start_month, end_month, source, in_rent) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(i.categoryId, i.description, i.note, i.interval, i.startMonth, i.endMonth, i.source, i.inRent);
       db.prepare("INSERT INTO item_amounts (item_id, valid_from, amount) VALUES (?, ?, ?)").run(r.lastInsertRowid, i.startMonth, amount);
       return { id: Number(r.lastInsertRowid) };
     });
@@ -225,8 +227,8 @@ app.put(
     inTransaction(() => {
       changed(
         db
-          .prepare("UPDATE items SET category_id = ?, description = ?, note = ?, interval = ?, start_month = ?, end_month = ?, source = ? WHERE id = ?")
-          .run(i.categoryId, i.description, i.note, i.interval, i.startMonth, i.endMonth, i.source, itemId),
+          .prepare("UPDATE items SET category_id = ?, description = ?, note = ?, interval = ?, start_month = ?, end_month = ?, source = ?, in_rent = ? WHERE id = ?")
+          .run(i.categoryId, i.description, i.note, i.interval, i.startMonth, i.endMonth, i.source, i.inRent, itemId),
       );
       // Die Betragsliste beginnt immer genau mit der ersten Fälligkeit:
       // Es bleibt der Betrag, der zu diesem Monat gilt (sonst der früheste); ältere Einträge entfallen.

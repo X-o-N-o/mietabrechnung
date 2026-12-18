@@ -75,6 +75,8 @@ if (hasOldCosts) {
 // Migration 1.1.0 → 1.2.0: automatische Quellen (Ostrom) und deren Monatswerte
 const itemCols = db.prepare("PRAGMA table_info(items)").all() as { name: string }[];
 if (!itemCols.some((c) => c.name === "source")) db.exec("ALTER TABLE items ADD COLUMN source TEXT");
+// Migration → 1.4.0: Posten, die in der Miete enthalten sind (werden den Mietern nicht berechnet)
+if (!itemCols.some((c) => c.name === "in_rent")) db.exec("ALTER TABLE items ADD COLUMN in_rent INTEGER NOT NULL DEFAULT 0");
 db.exec(`
   CREATE TABLE IF NOT EXISTS ostrom_months (
     month TEXT PRIMARY KEY,

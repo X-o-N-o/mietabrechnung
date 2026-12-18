@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- Neu: Posten können als **„In der Miete enthalten“** markiert werden (z. B. Grundsteuer,
+  Versicherung, Kaminkehrer). Sie zählen zu den Hauskosten und erscheinen in Listen, Statistik,
+  Endabrechnung, PDF und CSV, werden den Mietern aber nicht berechnet und fließen nicht in den
+  Quartalsabschlag ein.
+
 ## 1.3.0
 
 - Neu: **Quartalsabschlag Nebenkosten** – die Übersicht zeigt den voraussichtlichen

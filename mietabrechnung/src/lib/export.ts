@@ -29,7 +29,7 @@ export function exportCsv(report: Report, year: number) {
   rows.push([`Endabrechnung ${year}`]);
   rows.push([]);
   rows.push(["Kategorie", "Haus gesamt", ...persons.map((p) => p.name)]);
-  for (const c of report.categories) rows.push([c.name, num(c.total), ...persons.map((p) => num(c.perPerson[p.id] ?? 0))]);
+  for (const c of report.categories.filter((c) => c.total !== 0)) rows.push([c.name, num(c.total), ...persons.map((p) => num(c.perPerson[p.id] ?? 0))]);
   rows.push(["Summe Nebenkosten", num(report.totals.costs), ...persons.map((p) => num(report.totals.perPerson[p.id].costs))]);
   rows.push(["Miete", num(report.totals.rent), ...persons.map((p) => num(report.totals.perPerson[p.id].rent))]);
   rows.push(["Gesamt", num(report.totals.costs + report.totals.rent), ...persons.map((p) => num(report.totals.perPerson[p.id].total))]);
@@ -37,6 +37,13 @@ export function exportCsv(report: Report, year: number) {
   rows.push(["Monat", "Miete gesamt", "Nebenkosten gesamt", ...persons.map((p) => `${p.name} gesamt`)]);
   for (const m of report.months)
     rows.push([monthLabel(m.month), num(m.rentTotal), num(m.costTotal), ...persons.map((p) => num(m.persons[p.id].total))]);
+
+  if (report.totals.included !== 0) {
+    rows.push([]);
+    rows.push(["In der Miete enthalten (nicht umgelegt)", "Haus gesamt"]);
+    for (const c of report.categories.filter((c) => c.included !== 0)) rows.push([c.name, num(c.included)]);
+    rows.push(["Summe in der Miete enthalten", num(report.totals.included)]);
+  }
 
   const tenants = persons.filter((p) => p.role === "tenant");
   const quarters = buildQuarters(report, currentMonth());
@@ -96,7 +103,7 @@ export async function exportPdf(report: Report, year: number) {
     ...tableStyle,
     startY: 44,
     head: [["Kategorie", "Haus gesamt", ...persons.map((p) => p.name)]],
-    body: report.categories.map((c) => [c.name, eur(c.total), ...persons.map((p) => eur(c.perPerson[p.id] ?? 0))]),
+    body: report.categories.filter((c) => c.total !== 0).map((c) => [c.name, eur(c.total), ...persons.map((p) => eur(c.perPerson[p.id] ?? 0))]),
     foot: [
       ["Summe Nebenkosten", eur(report.totals.costs), ...persons.map((p) => eur(report.totals.perPerson[p.id].costs))],
       ["Miete", eur(report.totals.rent), ...persons.map((p) => (p.role === "tenant" ? eur(report.totals.perPerson[p.id].rent) : "–"))],
@@ -119,6 +126,20 @@ export async function exportPdf(report: Report, year: number) {
     15,
     lastY() + 8,
   );
+
+  if (report.totals.included !== 0) {
+    autoTable(doc, {
+      ...tableStyle,
+      startY: lastY() + 22,
+      head: [["In der Miete enthalten – wird nicht umgelegt", "Haus gesamt"]],
+      body: report.categories.filter((c) => c.included !== 0).map((c) => [c.name, eur(c.included)]),
+      foot: [["Summe", eur(report.totals.included)]],
+      columnStyles: { 1: { halign: "right" } },
+      didParseCell: (d) => {
+        if ((d.section === "head" || d.section === "foot") && d.column.index > 0) d.cell.styles.halign = "right";
+      },
+    });
+  }
 
   // Je Mieter eine eigene Seite
   for (const t of tenants) {
@@ -169,7 +190,7 @@ export async function exportPdf(report: Report, year: number) {
       ...tableStyle,
       startY: lastY() + 8,
       head: [["Nebenkosten nach Kategorie", "Haus gesamt", `Anteil ${t.name}`]],
-      body: report.categories.map((c) => [c.name, eur(c.total), eur(c.perPerson[t.id] ?? 0)]),
+      body: report.categories.filter((c) => c.total !== 0).map((c) => [c.name, eur(c.total), eur(c.perPerson[t.id] ?? 0)]),
       columnStyles: { 1: { halign: "right" }, 2: { halign: "right" } },
       didParseCell: (d) => {
         if (d.section === "head" && d.column.index > 0) d.cell.styles.halign = "right";

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Plus, Trash2, Zap } from "lucide-react";
+import { KeyRound, Plus, Trash2, Zap } from "lucide-react";
 import type { Item, Rent } from "@shared/types.ts";
 import { amountAt } from "@shared/calc.ts";
 import { api, useApiMutation, useCategories, useOstrom, usePersons } from "@/lib/api";
@@ -101,7 +101,7 @@ export function ItemDialog({
   const { data: categoriesData } = useCategories();
   const categories = categoriesData ?? [];
   const { data: ostrom } = useOstrom();
-  const [form, setForm] = useState({ categoryId: "", interval: 1, startMonth: "", endMonth: "", amount: "", description: "", note: "", ostrom: false });
+  const [form, setForm] = useState({ categoryId: "", interval: 1, startMonth: "", endMonth: "", amount: "", description: "", note: "", ostrom: false, inRent: false });
   const [newAmount, setNewAmount] = useState({ validFrom: "", amount: "" });
 
   // Formular nur beim Öffnen befüllen (bzw. sobald die Kategorien geladen sind)
@@ -119,6 +119,7 @@ export function ItemDialog({
             description: item.description,
             note: item.note,
             ostrom: item.source === "ostrom",
+            inRent: item.inRent,
           }
         : {
             categoryId: String(categories[0]?.id ?? ""),
@@ -129,6 +130,7 @@ export function ItemDialog({
             description: "",
             note: "",
             ostrom: false,
+            inRent: false,
           },
     );
     setNewAmount({ validFrom: currentMonth(), amount: "" });
@@ -136,7 +138,8 @@ export function ItemDialog({
   }, [open, item?.id, defaultMonth, !!categoriesData]);
 
   const amount = parseEuro(form.amount);
-  const hint = useSplitHint(item ? amountAt(item, currentMonth()) : amount, form.interval);
+  const splitHint = useSplitHint(item ? amountAt(item, currentMonth()) : amount, form.interval);
+  const hint = form.inRent ? (amount !== null ? "in der Miete enthalten – wird nicht aufgeteilt" : undefined) : splitHint;
   const valid =
     !!form.categoryId &&
     MONTH_RE.test(form.startMonth) &&
@@ -169,6 +172,7 @@ export function ItemDialog({
         description: form.description,
         note: form.note,
         source: form.ostrom ? "ostrom" : null,
+        inRent: form.inRent,
       },
       { onSuccess: () => onOpenChange(false) },
     );
@@ -244,6 +248,22 @@ export function ItemDialog({
             <EuroInput autoFocus value={form.amount} onChange={(amount) => setForm((f) => ({ ...f, amount }))} />
           </Field>
         )}
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-bg/40 p-3">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]"
+            checked={form.inRent}
+            onChange={(e) => setForm((f) => ({ ...f, inRent: e.target.checked }))}
+          />
+          <span>
+            <span className="flex items-center gap-1.5 text-sm font-medium">
+              <KeyRound className="h-3.5 w-3.5 text-subtle" /> In der Miete enthalten
+            </span>
+            <span className="mt-0.5 block text-xs text-subtle">
+              Zählt zu den Hauskosten, wird den Mietern aber nicht berechnet – z. B. Grundsteuer, Versicherung, Kaminkehrer.
+            </span>
+          </span>
+        </label>
         <Field label="Beschreibung (optional)">
           <Input placeholder="z. B. Abschlag Stadtwerke" value={form.description} onChange={set("description")} />
         </Field>
