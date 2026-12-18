@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.2
+
+- Übersicht: Unter den Mieter-Karten laufen die Beträge in eine gemeinsame Karte
+  **„Zusammen fällig“** zusammen (Summe aller Mieter, getrennt nach Miete und Nebenkosten).
+
 ## 1.4.1
 
 - Übersicht: Kennzahlen **„Nebenkosten gesamt“** (alle Hauskosten des Monats) und

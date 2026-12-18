@@ -31,6 +31,8 @@ export default function Dashboard() {
   const houseTotal = cur.costTotal + cur.includedTotal;
   const prevHouseTotal = prev ? prev.costTotal + prev.includedTotal : 0;
   const tenantCosts = tenants.reduce((s, t) => s + cur.persons[t.id].costs, 0);
+  const tenantRent = tenants.reduce((s, t) => s + cur.persons[t.id].rent, 0);
+  const tenantTotal = tenants.reduce((s, t) => s + cur.persons[t.id].total, 0);
   const catById = new Map(categories.map((c) => [c.id, c]));
   // Durchschnitt nur über Monate, in denen überhaupt Kosten anfielen (sonst verfälschen Monate vor dem ersten Posten)
   const costMonths = report.months.filter((m) => m.costTotal !== 0).length;
@@ -92,6 +94,46 @@ export default function Dashboard() {
           </Card>
         )}
       </div>
+
+      {/* Beide Mieter-Karten laufen in eine Gesamtsumme zusammen – die Mieter zahlen in der Regel gemeinsam */}
+      {tenants.length > 1 && (
+        <>
+          <div aria-hidden className="relative mx-auto hidden h-7 w-[calc(50%+0.5rem)] sm:block">
+            <div className="absolute inset-x-0 top-0 h-3.5 rounded-b-xl border-x border-b border-accent/40" />
+            <div className="absolute left-1/2 top-3.5 h-3.5 w-px bg-accent/40" />
+          </div>
+          <div aria-hidden className="mx-auto h-5 w-px bg-accent/40 sm:hidden" />
+          <Card className="relative overflow-hidden border-accent/30 p-5 sm:p-6">
+            <div className="pointer-events-none absolute inset-0 bg-accent/[0.06]" />
+            <div className="relative flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+              <div>
+                <div className="flex items-center gap-3">
+                  <div className="flex gap-1.5">
+                    {tenants.map((t) => (
+                      <Avatar key={t.id} name={t.name} color={t.color} />
+                    ))}
+                  </div>
+                  <div>
+                    <p className="font-semibold">{tenants.map((t) => t.name).join(" + ")}</p>
+                    <p className="text-[13px] text-muted">Zusammen fällig für {monthLabel(month)}</p>
+                  </div>
+                </div>
+                <p className="mt-4 text-[34px] font-semibold leading-none tracking-tight tnum">{formatEuro(tenantTotal)}</p>
+              </div>
+              <div className="flex gap-8 text-sm">
+                <div>
+                  <p className="text-[13px] text-muted">Miete</p>
+                  <p className="mt-0.5 font-medium tnum">{formatEuro(tenantRent)}</p>
+                </div>
+                <div>
+                  <p className="text-[13px] text-muted">Nebenkosten</p>
+                  <p className="mt-0.5 font-medium tnum">{formatEuro(tenantCosts)}</p>
+                </div>
+              </div>
+            </div>
+          </Card>
+        </>
+      )}
 
       {/* Kennzahlen */}
       <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
