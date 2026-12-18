@@ -5,9 +5,20 @@ import { amountAt } from "@shared/calc.ts";
 import { api, useApiMutation, useCategories, useOstrom, usePersons } from "@/lib/api";
 import { INTERVALS, centsToInput, currentMonth, formatEuro, intervalInfo, monthLabel, parseEuro } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { Button, ConfirmButton, Dialog, Field, Input, Select } from "./ui";
+import { Button, ConfirmButton, Dialog, Field, Input, MonthInput, Select } from "./ui";
 
-function EuroInput({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+function EuroInput({
+  value,
+  onChange,
+  autoFocus,
+  onEnter,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  autoFocus?: boolean;
+  /** eigene Aktion für die Enter-Taste (statt das umgebende Formular abzuschicken) */
+  onEnter?: () => void;
+}) {
   return (
     <div className="relative">
       <Input
@@ -16,6 +27,14 @@ function EuroInput({ value, onChange, autoFocus }: { value: string; onChange: (v
         placeholder="0,00"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={
+          onEnter &&
+          ((e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            onEnter();
+          })
+        }
         className="pr-8 text-base tnum"
         aria-invalid={value !== "" && parseEuro(value) === null}
       />
@@ -65,7 +84,7 @@ function IntervalPicker({ value, onChange }: { value: number; onChange: (v: numb
   );
 }
 
-const MONTH_RE = /^\d{4}-\d{2}$/;
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 // ---------- Nebenkostenposten ----------
 export function ItemDialog({
@@ -159,6 +178,12 @@ export function ItemDialog({
     setForm((f) => ({ ...f, [k]: e.target.value }));
   const per = intervalInfo(form.interval).per;
   const newAmountCents = parseEuro(newAmount.amount);
+  const canAddAmount = newAmountCents !== null && MONTH_RE.test(newAmount.validFrom) && !addAmount.isPending;
+  const submitNewAmount = () => {
+    if (!canAddAmount) return;
+    addAmount.mutate({ validFrom: newAmount.validFrom, amount: newAmountCents! }, { onSuccess: () => setNewAmount((n) => ({ ...n, amount: "" })) });
+  };
+  const endBeforeStart = !!form.endMonth && form.endMonth < form.startMonth;
 
   return (
     <Dialog
@@ -203,11 +228,14 @@ export function ItemDialog({
         )}
         <div className="grid grid-cols-2 gap-3">
           <Field label={form.ostrom ? "Abrechnen ab" : form.interval === 0 ? "Monat" : "Erste Fälligkeit"}>
-            <Input type="month" value={form.startMonth} onChange={set("startMonth")} required />
+            <MonthInput value={form.startMonth} onChange={(startMonth) => setForm((f) => ({ ...f, startMonth }))} />
           </Field>
           {form.interval !== 0 && (
-            <Field label="Ende (optional)" hint="leer = läuft weiter">
-              <Input type="month" value={form.endMonth} min={form.startMonth} onChange={set("endMonth")} />
+            <Field
+              label="Ende (optional)"
+              hint={endBeforeStart ? <span className="text-danger">liegt vor der ersten Fälligkeit</span> : "– = läuft weiter"}
+            >
+              <MonthInput optional value={form.endMonth} min={form.startMonth} onChange={(endMonth) => setForm((f) => ({ ...f, endMonth }))} />
             </Field>
           )}
         </div>
@@ -247,24 +275,19 @@ export function ItemDialog({
             </ul>
             {item.interval !== 0 && !form.ostrom && (
               <div className="mt-3 flex items-end gap-2 border-t border-line pt-3">
-                <Field label="Neu ab" className="w-[150px] shrink-0">
-                  <Input type="month" value={newAmount.validFrom} onChange={(e) => setNewAmount((n) => ({ ...n, validFrom: e.target.value }))} />
+                <Field label="Neu ab" className="w-[170px] shrink-0">
+                  <MonthInput value={newAmount.validFrom} onChange={(validFrom) => setNewAmount((n) => ({ ...n, validFrom }))} />
                 </Field>
                 <Field label="Betrag" className="flex-1">
-                  <EuroInput value={newAmount.amount} onChange={(amount) => setNewAmount((n) => ({ ...n, amount }))} />
+                  <EuroInput value={newAmount.amount} onChange={(amount) => setNewAmount((n) => ({ ...n, amount }))} onEnter={submitNewAmount} />
                 </Field>
                 <Button
                   type="button"
                   size="icon"
                   className="h-10 w-10 shrink-0"
                   aria-label="Betrag hinzufügen"
-                  disabled={newAmountCents === null || !MONTH_RE.test(newAmount.validFrom) || addAmount.isPending}
-                  onClick={() =>
-                    addAmount.mutate(
-                      { validFrom: newAmount.validFrom, amount: newAmountCents! },
-                      { onSuccess: () => setNewAmount((n) => ({ ...n, amount: "" })) },
-                    )
-                  }
+                  disabled={!canAddAmount}
+                  onClick={submitNewAmount}
                 >
                   <Plus className="h-4 w-4" />
                 </Button>
@@ -331,7 +354,7 @@ export function AmountDialog({ open, onOpenChange, item }: { open: boolean; onOp
         }}
       >
         <Field label="Gültig ab">
-          <Input type="month" value={form.validFrom} onChange={(e) => setForm((f) => ({ ...f, validFrom: e.target.value }))} />
+          <MonthInput value={form.validFrom} onChange={(validFrom) => setForm((f) => ({ ...f, validFrom }))} />
         </Field>
         <Field label={`Neuer Betrag je ${per} (ganzes Haus)`} hint={hint}>
           <EuroInput autoFocus value={form.amount} onChange={(amount) => setForm((f) => ({ ...f, amount }))} />
@@ -408,7 +431,7 @@ export function RentDialog({ open, onOpenChange, rent }: { open: boolean; onOpen
           </div>
         </Field>
         <Field label="Gültig ab">
-          <Input type="month" value={form.validFrom} onChange={(e) => setForm((f) => ({ ...f, validFrom: e.target.value }))} required />
+          <MonthInput value={form.validFrom} onChange={(validFrom) => setForm((f) => ({ ...f, validFrom }))} />
         </Field>
         <Field label="Notiz (optional)">
           <Input placeholder="z. B. Mieterhöhung laut Vertrag" value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />

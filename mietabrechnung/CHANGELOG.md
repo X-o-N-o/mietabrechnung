@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0
+
+- Neu: **Quartalsabschlag Nebenkosten** – die Übersicht zeigt den voraussichtlichen
+  Nebenkosten-Anteil je Mieter für das laufende und das nächste Quartal, die Endabrechnung alle
+  vier Quartale des Jahres (auch in PDF und CSV). Künftige Quartale sind aus den laufenden Posten
+  hochgerechnet und als „Prognose“ markiert.
+- Behoben: Das Monatsfeld („Erste Fälligkeit“, „Ende“, „Gültig ab“) ließ sich je nach Browser
+  nicht zuverlässig bedienen – beim Tippen wurde es geleert, in Safari und Firefox war es nur ein
+  Textfeld. Es ist jetzt eine eigene Monat/Jahr-Auswahl, die überall gleich funktioniert.
+- Behoben: Enter im Feld „Neuer Betrag“ schloss den Dialog, ohne den Betrag zu übernehmen.
+- Ein Darstellungsfehler führt nicht mehr zu einer leeren Seite, sondern zeigt einen Hinweis mit
+  „Neu laden“.
+- „Ø Nebenkosten“ in der Übersicht rechnet nur noch über Monate, in denen Kosten anfielen.
+- Monate außerhalb von 2000–2099 (Tippfehler) werden abgelehnt; beim Verschieben der ersten
+  Fälligkeit beginnt die Betragsliste wieder genau mit diesem Monat.
+- Standard-Kategorien für Neuinstallationen: Strom, Wasser / Abwasser, Müllabfuhr, Internet,
+  Sonstiges.
+
 ## 1.2.1
 
 - Ostrom wird nur noch angefragt, wenn etwas fällig ist: neue abgeschlossene Monate sowie

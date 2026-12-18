@@ -92,3 +92,19 @@ export interface Report {
   categories: CategoryReport[];
   totals: { rent: number; costs: number; perPerson: Record<number, PersonAmounts> };
 }
+
+/** Zusammenfassung eines Kalenderquartals – Grundlage für den prognostizierten Quartalsabschlag */
+export interface QuarterReport {
+  key: string; // z. B. "2027-Q1"
+  year: number;
+  quarter: number; // 1–4
+  from: string; // erster Monat
+  to: string; // letzter Monat
+  /** abgeschlossen, laufend oder noch in der Zukunft (= reine Prognose) */
+  status: "past" | "current" | "future";
+  /** Anzahl der Monate des Quartals, in denen Nebenkosten anfallen (z. B. 1, wenn die Posten erst im Dezember starten) */
+  costMonths: number;
+  rentTotal: number;
+  costTotal: number;
+  persons: Record<number, PersonAmounts>;
+}

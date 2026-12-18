@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { amountAt, buildReport, expandItems, rentForMonth, splitCents } from "./calc.ts";
+import { amountAt, buildQuarters, buildReport, expandItems, quarterOf, rentForMonth, splitCents } from "./calc.ts";
 import type { Item, Person } from "./types.ts";
 
 const persons: Person[] = [
@@ -122,4 +122,41 @@ test("expandItems: Ende und einmalige Posten", () => {
   const m = sumBy(expandItems([ended, once], "2026-01", "2026-12"));
   assert.deepEqual(m, { "2026-01": 10000, "2026-02": 10000, "2026-03": 10000, "2026-05": 25000 });
   assert.deepEqual(expandItems([once], "2026-06", "2026-12"), []);
+});
+
+test("quarterOf: Kalenderquartale", () => {
+  assert.deepEqual(quarterOf("2026-12"), { year: 2026, quarter: 4, from: "2026-10", to: "2026-12" });
+  assert.deepEqual(quarterOf("2027-01"), { year: 2027, quarter: 1, from: "2027-01", to: "2027-03" });
+  assert.deepEqual(quarterOf("2027-05"), { year: 2027, quarter: 2, from: "2027-04", to: "2027-06" });
+});
+
+test("buildQuarters: Quartalssummen ergeben die Jahressumme, Status und Prognose stimmen", () => {
+  const items = [
+    item({ id: 1, interval: 1, startMonth: "2026-12", amounts: [{ id: 1, validFrom: "2026-12", amount: 13000 }, { id: 2, validFrom: "2027-07", amount: 15001 }] }),
+    item({ id: 2, categoryId: 2, interval: 12, startMonth: "2026-12", amounts: [{ id: 3, validFrom: "2026-12", amount: 23100 }] }),
+    item({ id: 3, interval: 0, startMonth: "2027-05", amounts: [{ id: 4, validFrom: "2027-05", amount: 9999 }] }),
+  ];
+  const rents = [{ id: 1, amount: 80000, validFrom: "2026-12", note: "" }];
+  const report = buildReport("2027-01", "2027-12", persons, cats, rents, expandItems(items, "2027-01", "2027-12"));
+  const quarters = buildQuarters(report, "2027-05");
+
+  assert.deepEqual(quarters.map((q) => q.key), ["2027-Q1", "2027-Q2", "2027-Q3", "2027-Q4"]);
+  assert.deepEqual(quarters.map((q) => q.status), ["past", "current", "future", "future"]);
+  assert.equal(quarters.reduce((s, q) => s + q.costTotal, 0), report.totals.costs);
+  assert.equal(quarters.reduce((s, q) => s + q.rentTotal, 0), report.totals.rent);
+  for (const p of persons) {
+    assert.equal(quarters.reduce((s, q) => s + q.persons[p.id].costs, 0), report.totals.perPerson[p.id].costs);
+    assert.equal(quarters.reduce((s, q) => s + q.persons[p.id].total, 0), report.totals.perPerson[p.id].total);
+  }
+  // Q1: 3 × 130 € Strom + 3 × 19,25 € Wasser = 447,75 € → je Person 111,94 € (Rundung auf Cent, Summe exakt)
+  assert.equal(quarters[0].costTotal, 3 * 13000 + 3 * 1925);
+  assert.deepEqual(quarters.map((q) => q.costMonths), [3, 3, 3, 3]);
+  assert.equal(persons.reduce((s, p) => s + quarters[0].persons[p.id].costs, 0), quarters[0].costTotal);
+  // Q3 rechnet schon mit dem ab Juli geänderten Betrag
+  assert.equal(quarters[2].costTotal, 3 * 15001 + 3 * 1925);
+});
+
+test("buildQuarters: unvollständige Quartale werden weggelassen", () => {
+  const report = buildReport("2026-12", "2027-04", persons, cats, [], []);
+  assert.deepEqual(buildQuarters(report, "2026-12").map((q) => q.key), ["2027-Q1"]);
 });

@@ -1,9 +1,12 @@
-import type { Report } from "@shared/types.ts";
-import { formatEuro, monthLabel } from "./format";
+import type { QuarterReport, Report } from "@shared/types.ts";
+import { buildQuarters } from "@shared/calc.ts";
+import { currentMonth, formatEuro, monthLabel, quarterRange } from "./format";
 
 // PDF-Standardschriften kennen kein schmales Leerzeichen
 const eur = (c: number) => formatEuro(c).replace(/[  ]/g, " ");
 const today = () => new Date().toLocaleDateString("de-DE");
+
+const QUARTER_STATUS: Record<QuarterReport["status"], string> = { past: "abgeschlossen", current: "laufend", future: "Prognose" };
 
 function download(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -35,6 +38,15 @@ export function exportCsv(report: Report, year: number) {
   for (const m of report.months)
     rows.push([monthLabel(m.month), num(m.rentTotal), num(m.costTotal), ...persons.map((p) => num(m.persons[p.id].total))]);
 
+  const tenants = persons.filter((p) => p.role === "tenant");
+  const quarters = buildQuarters(report, currentMonth());
+  if (quarters.length && tenants.length) {
+    rows.push([]);
+    rows.push(["Quartal", "Stand", "Nebenkosten gesamt", ...tenants.map((p) => `${p.name} Nebenkosten-Anteil`)]);
+    for (const qr of quarters)
+      rows.push([`Q${qr.quarter} ${year} (${quarterRange(qr)})`, QUARTER_STATUS[qr.status], num(qr.costTotal), ...tenants.map((p) => num(qr.persons[p.id].costs))]);
+  }
+
   const csv = "﻿" + rows.map((r) => r.map((v) => (/^-?\d+,\d{2}$/.test(v) ? v : q(v))).join(";")).join("\r\n");
   download(new Blob([csv], { type: "text/csv;charset=utf-8" }), `Endabrechnung_${year}.csv`);
 }
@@ -46,6 +58,7 @@ export async function exportPdf(report: Report, year: number) {
   const persons = report.persons;
   const tenants = persons.filter((p) => p.role === "tenant");
   const accent: [number, number, number] = [5, 150, 105];
+  const quarters = buildQuarters(report, currentMonth());
   const W = doc.internal.pageSize.getWidth();
 
   const head = (title: string, subtitle: string) => {
@@ -162,6 +175,26 @@ export async function exportPdf(report: Report, year: number) {
         if (d.section === "head" && d.column.index > 0) d.cell.styles.halign = "right";
       },
     });
+
+    if (quarters.length) {
+      autoTable(doc, {
+        ...tableStyle,
+        startY: lastY() + 8,
+        head: [["Nebenkosten-Abschlag je Quartal", "Stand", "Haus gesamt", `Anteil ${t.name}`]],
+        body: quarters.map((qr) => [`Q${qr.quarter} ${year} (${quarterRange(qr)})`, QUARTER_STATUS[qr.status], eur(qr.costTotal), eur(qr.persons[t.id].costs)]),
+        foot: [["Summe", "", eur(report.totals.costs), eur(a.costs)]],
+        columnStyles: { 2: { halign: "right" }, 3: { halign: "right", fontStyle: "bold" } },
+        didParseCell: (d) => {
+          if ((d.section === "head" || d.section === "foot") && d.column.index > 1) d.cell.styles.halign = "right";
+        },
+      });
+      if (quarters.some((qr) => qr.status !== "past")) {
+        doc.setFontSize(8.5);
+        doc.setTextColor(100, 107, 122);
+        doc.setFont("helvetica", "normal");
+        doc.text("Laufende und künftige Quartale sind aus den aktuellen Posten hochgerechnet (Prognose).", 15, lastY() + 6);
+      }
+    }
   }
 
   // Seitenzahlen

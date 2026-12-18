@@ -23,7 +23,7 @@ export function parseEuro(input: string): number | null {
 }
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-const MONTHS_SHORT = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+export const MONTHS_SHORT = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 
 export const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 export const monthName = (m: string) => MONTHS[Number(m.slice(5, 7)) - 1];
@@ -48,3 +48,8 @@ export const INTERVALS = [
   { value: 0, label: "Einmalig", per: "" },
 ] as const;
 export const intervalInfo = (n: number) => INTERVALS.find((i) => i.value === n) ?? INTERVALS[0];
+
+/** "Q1 2027" */
+export const quarterLabel = (q: { year: number; quarter: number }) => `Q${q.quarter} ${q.year}`;
+/** "Jan–Mär" */
+export const quarterRange = (q: { from: string; to: string }) => `${monthShort(q.from)}–${monthShort(q.to)}`;

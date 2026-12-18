@@ -16,7 +16,7 @@ class HttpError extends Error {
   }
 }
 
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH = /^20\d{2}-(0[1-9]|1[0-2])$/; // nur 2000–2099, keine Tippfehler wie „0202“
 
 function str(v: unknown, field: string, { required = true, max = 200 } = {}): string {
   const s = typeof v === "string" ? v.trim() : "";
@@ -137,6 +137,8 @@ app.post(
   "/api/rents",
   route((req) => {
     const r = rentInput(req.body);
+    if (db.prepare("SELECT id FROM rents WHERE valid_from = ?").get(r.validFrom))
+      throw new HttpError(409, "Für diesen Monat ist schon eine Miete eingetragen – bitte den vorhandenen Eintrag bearbeiten");
     const res = db.prepare("INSERT INTO rents (amount, valid_from, note) VALUES (?, ?, ?)").run(r.amount, r.validFrom, r.note);
     return { id: Number(res.lastInsertRowid) };
   }),
@@ -226,10 +228,16 @@ app.put(
           .prepare("UPDATE items SET category_id = ?, description = ?, note = ?, interval = ?, start_month = ?, end_month = ?, source = ? WHERE id = ?")
           .run(i.categoryId, i.description, i.note, i.interval, i.startMonth, i.endMonth, i.source, itemId),
       );
-      // Der früheste Betrag beginnt immer mit der ersten Fälligkeit
-      db.prepare(
-        "UPDATE item_amounts SET valid_from = ? WHERE id = (SELECT id FROM item_amounts WHERE item_id = ? ORDER BY valid_from LIMIT 1) AND valid_from > ?",
-      ).run(i.startMonth, itemId, i.startMonth);
+      // Die Betragsliste beginnt immer genau mit der ersten Fälligkeit:
+      // Es bleibt der Betrag, der zu diesem Monat gilt (sonst der früheste); ältere Einträge entfallen.
+      const base = (db
+        .prepare("SELECT id FROM item_amounts WHERE item_id = ? AND valid_from <= ? ORDER BY valid_from DESC LIMIT 1")
+        .get(itemId, i.startMonth) ??
+        db.prepare("SELECT id FROM item_amounts WHERE item_id = ? ORDER BY valid_from LIMIT 1").get(itemId)) as { id: number } | undefined;
+      if (base) {
+        db.prepare("DELETE FROM item_amounts WHERE item_id = ? AND valid_from <= ? AND id <> ?").run(itemId, i.startMonth, base.id);
+        db.prepare("UPDATE item_amounts SET valid_from = ? WHERE id = ?").run(i.startMonth, base.id);
+      }
     });
     if (i.source) void syncOstrom();
   }),
@@ -274,9 +282,13 @@ app.delete(
 app.get("/api/ostrom", route(() => ostromStatus()));
 app.post(
   "/api/ostrom/sync",
-  async (req: Request, res: Response) => {
-    const notice = await syncOstrom(req.query.force === "1");
-    res.json({ ...ostromStatus(), notice });
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const notice = await syncOstrom(req.query.force === "1");
+      res.json({ ...ostromStatus(), notice });
+    } catch (e) {
+      next(e);
+    }
   },
 );
 

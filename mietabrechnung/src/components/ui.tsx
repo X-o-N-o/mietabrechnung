@@ -1,8 +1,8 @@
 import * as RDialog from "@radix-ui/react-dialog";
 import { ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
-import { forwardRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { Component, forwardRef, useState, type ButtonHTMLAttributes, type ErrorInfo, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
-import { addMonths, monthLabel } from "@/lib/format";
+import { MONTHS_SHORT, addMonths, monthLabel } from "@/lib/format";
 
 // ---------- Button ----------
 type Variant = "primary" | "secondary" | "ghost" | "danger";
@@ -98,6 +98,118 @@ export function Field({ label, hint, children, className }: { label: string; hin
       {hint && <span className="mt-1.5 block text-xs text-subtle">{hint}</span>}
     </label>
   );
+}
+
+/**
+ * Monatsauswahl aus zwei Auswahllisten (Monat + Jahr).
+ * Ersetzt <input type="month">: das native Feld verhält sich je nach Browser anders
+ * (Safari/Firefox zeigen nur ein Textfeld, Chrome leert es beim Tippen) und liefert Zwischenwerte.
+ * Der Wert ist immer "" oder ein vollständiges "YYYY-MM".
+ */
+export function MonthInput({
+  value,
+  onChange,
+  optional,
+  min,
+  className,
+}: {
+  value: string;
+  onChange: (m: string) => void;
+  /** erlaubt „kein Monat“ (leerer Wert) */
+  optional?: boolean;
+  /** frühester sinnvoller Monat; bestimmt das Jahr, wenn aus „leer“ ein Monat gewählt wird */
+  min?: string;
+  className?: string;
+}) {
+  const ok = /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+  const year = ok ? Number(value.slice(0, 4)) : null;
+  const month = ok ? Number(value.slice(5, 7)) : null;
+  const thisYear = new Date().getFullYear();
+  const minOk = !!min && /^\d{4}-\d{2}$/.test(min);
+  const fallbackYear = minOk ? Number(min!.slice(0, 4)) : thisYear;
+  const firstYear = Math.min(2015, year ?? thisYear);
+  const lastYear = Math.max(thisYear + 10, year ?? thisYear);
+  const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYear - i);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const select =
+    "h-10 min-w-0 cursor-pointer appearance-none rounded-xl border border-line bg-bg pl-3 pr-7 text-sm text-fg transition-colors focus:outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/20 disabled:cursor-default disabled:opacity-50";
+  const chevron = "pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-subtle";
+
+  return (
+    <div className={cn("flex gap-1.5", className)}>
+      <div className="relative min-w-0 flex-1">
+        <select
+          aria-label="Monat"
+          className={cn(select, "w-full")}
+          value={month ?? ""}
+          onChange={(e) => {
+            if (e.target.value === "") return onChange("");
+            let y = year ?? fallbackYear;
+            // aus „leer“ heraus nicht vor dem Mindestmonat landen
+            if (year === null && minOk && `${y}-${pad(Number(e.target.value))}` < min!) y += 1;
+            onChange(`${y}-${pad(Number(e.target.value))}`);
+          }}
+        >
+          {(optional || month === null) && <option value="">–</option>}
+          {MONTHS_SHORT.map((name, i) => (
+            <option key={name} value={i + 1}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className={chevron} />
+      </div>
+      <div className="relative w-[82px] shrink-0">
+        <select
+          aria-label="Jahr"
+          className={cn(select, "w-full tnum")}
+          value={year ?? ""}
+          disabled={year === null}
+          onChange={(e) => onChange(`${e.target.value}-${pad(month ?? 1)}`)}
+        >
+          {year === null && <option value="">–</option>}
+          {years.map((y) => (
+            <option key={y} value={y}>
+              {y}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className={chevron} />
+      </div>
+    </div>
+  );
+}
+
+// ---------- Fehlergrenze ----------
+/** Fängt Darstellungsfehler ab, damit nie eine leere Seite stehen bleibt. */
+export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Darstellungsfehler:", error, info.componentStack);
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <Card className="mx-auto mt-10 max-w-lg p-6">
+        <h2 className="text-lg font-semibold tracking-tight">Hier ist etwas schiefgelaufen</h2>
+        <p className="mt-1 text-sm text-muted">
+          Die Seite konnte nicht angezeigt werden. Deine Daten sind davon nicht betroffen – sie liegen sicher auf dem Server.
+        </p>
+        <pre className="mt-4 max-h-32 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-bg p-3 text-xs text-subtle">
+          {this.state.error.message}
+        </pre>
+        <div className="mt-5 flex gap-2">
+          <Button variant="primary" onClick={() => window.location.reload()}>
+            Neu laden
+          </Button>
+          <Button onClick={() => this.setState({ error: null })}>Nochmal versuchen</Button>
+        </div>
+      </Card>
+    );
+  }
 }
 
 // ---------- Dialog ----------

@@ -8,6 +8,7 @@ import { Route, Router, Switch } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { queryClient } from "@/lib/api";
 import { Layout } from "@/components/layout";
+import { ErrorBoundary } from "@/components/ui";
 import Dashboard from "@/pages/dashboard";
 import CostsPage from "@/pages/costs";
 import RentPage from "@/pages/rent";
@@ -17,6 +18,7 @@ import SettingsPage from "@/pages/settings";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
+    <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
       {/* Hash-Routing: funktioniert ohne Server-Konfiguration hinter dem HA-Ingress */}
       <Router hook={useHashLocation}>
@@ -39,5 +41,6 @@ createRoot(document.getElementById("root")!).render(
         }}
       />
     </QueryClientProvider>
+    </ErrorBoundary>
   </StrictMode>,
 );

@@ -2,6 +2,7 @@ import { BarChart3, FileText, Home, KeyRound, LayoutDashboard, Moon, Receipt, Se
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/cn";
+import { ErrorBoundary } from "./ui";
 
 const NAV = [
   { path: "/", label: "Übersicht", short: "Übersicht", icon: LayoutDashboard },
@@ -102,7 +103,9 @@ export function Layout({ children }: { children: ReactNode }) {
       </header>
 
       <main className="px-4 pb-28 pt-6 sm:px-6 md:ml-64 md:px-10 md:pb-12 md:pt-10">
-        <div className="mx-auto max-w-6xl">{children}</div>
+        <div className="mx-auto max-w-6xl">
+          <ErrorBoundary key={location}>{children}</ErrorBoundary>
+        </div>
       </main>
 
       {/* Mobile Tab-Leiste */}

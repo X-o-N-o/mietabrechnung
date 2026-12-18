@@ -104,13 +104,9 @@ if (catCount.n === 0) {
   const ins = db.prepare("INSERT INTO categories (name, color) VALUES (?, ?)");
   for (const [name, color] of [
     ["Strom", "#facc15"],
-    ["Heizung / Gas", "#fb923c"],
     ["Wasser / Abwasser", "#38bdf8"],
     ["Müllabfuhr", "#4ade80"],
-    ["Grundsteuer", "#a78bfa"],
-    ["Versicherung", "#f472b6"],
-    ["Schornsteinfeger", "#94a3b8"],
-    ["Hausmeister / Garten", "#2dd4bf"],
+    ["Internet", "#34d399"],
     ["Sonstiges", "#64748b"],
   ]) ins.run(name, color);
 }

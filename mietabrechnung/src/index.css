@@ -13,6 +13,7 @@
   --accent: 5 150 105;
   --accent-fg: 255 255 255;
   --danger: 220 38 38;
+  --warn: 180 83 9;
   color-scheme: light;
 }
 
@@ -27,6 +28,7 @@
   --accent: 52 211 153;
   --accent-fg: 3 28 20;
   --danger: 248 113 113;
+  --warn: 251 191 36;
   color-scheme: dark;
 }
 

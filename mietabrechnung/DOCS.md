@@ -21,6 +21,15 @@ Erfasst die Miete und die Nebenkosten des ganzen Hauses und teilt sie auf.
 
 Änderungen an Personen oder Anteilen wirken sich rückwirkend auf alle Monate aus.
 
+## Quartalsabschlag (Prognose)
+
+Weil wiederkehrende Posten automatisch weiterlaufen, kennt die App auch die Kosten künftiger
+Monate. Daraus ergibt sich je Kalenderquartal der voraussichtliche Nebenkosten-Anteil jedes
+Mieters – der **Quartalsabschlag**, ohne Miete. Die Übersicht zeigt das laufende und das nächste
+Quartal, die Endabrechnung alle vier Quartale des Jahres. Abgeschlossene Quartale zeigen die
+tatsächlich eingetragenen Werte; laufende und künftige sind als „Prognose“ markiert und ändern
+sich, sobald ein Betrag angepasst wird. Die vier Quartale ergeben zusammen exakt die Jahressumme.
+
 ## Ostrom (dynamischer Stromtarif)
 
 Optional können die Stromkosten automatisch aus Ostrom kommen. Dafür im

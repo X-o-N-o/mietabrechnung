@@ -6,6 +6,7 @@ import { addMonths, currentMonth, formatEuro, intervalInfo, monthLabel, percentC
 import { Avatar, Badge, Button, Card, CardHeader, Delta, Dot, Empty, MonthPicker, PageHeader, Stat } from "@/components/ui";
 import { ItemDialog } from "@/components/dialogs";
 import { MonthlyCostsChart } from "@/components/charts";
+import { QuarterForecastCard } from "@/components/quarters";
 
 export default function Dashboard() {
   const [month, setMonth] = useState(currentMonth);
@@ -27,7 +28,9 @@ export default function Dashboard() {
     .filter((c) => c.item)
     .sort((a, b) => b.amount - a.amount);
   const catById = new Map(categories.map((c) => [c.id, c]));
-  const avg12 = Math.round(report.totals.costs / 12);
+  // Durchschnitt nur über Monate, in denen überhaupt Kosten anfielen (sonst verfälschen Monate vor dem ersten Posten)
+  const costMonths = report.months.filter((m) => m.costTotal !== 0).length;
+  const avgCosts = costMonths ? Math.round(report.totals.costs / costMonths) : 0;
 
   return (
     <>
@@ -103,8 +106,14 @@ export default function Dashboard() {
           hint={`${totalShares} Anteile im Haus`}
         />
         <Stat label="Gesamtmiete" value={formatEuro(cur.rentTotal)} hint={cur.rentTotal ? "für alle Mieter" : <Link href="/miete" className="text-accent">Miete festlegen →</Link>} />
-        <Stat label="Ø Nebenkosten" value={formatEuro(avg12)} hint="pro Monat, letzte 12 Monate" />
+        <Stat
+          label="Ø Nebenkosten"
+          value={formatEuro(avgCosts)}
+          hint={costMonths >= 12 ? "pro Monat, letzte 12 Monate" : `pro Monat, über ${costMonths} Monat${costMonths === 1 ? "" : "e"} mit Kosten`}
+        />
       </div>
+
+      <QuarterForecastCard month={month} className="mt-4" />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-5">
         {/* Verlauf */}

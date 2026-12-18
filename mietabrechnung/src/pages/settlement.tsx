@@ -6,6 +6,7 @@ import { formatEuro, monthName } from "@/lib/format";
 import { exportCsv, exportPdf } from "@/lib/export";
 import { Avatar, Badge, Button, Card, CardHeader, Dot, Empty, PageHeader, YearPicker } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { QuarterTable } from "@/components/quarters";
 
 export default function SettlementPage() {
   const [year, setYear] = useState(() => new Date().getFullYear());
@@ -78,6 +79,8 @@ export default function SettlementPage() {
               );
             })}
           </div>
+
+          <QuarterTable report={report} className="mt-4" />
 
           {/* Aufteilung je Kategorie */}
           <Card className="mt-4">

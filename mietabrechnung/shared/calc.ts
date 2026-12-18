@@ -1,4 +1,4 @@
-import type { Category, Charge, Item, MonthReport, Person, PersonAmounts, Rent, Report } from "./types.ts";
+import type { Category, Charge, Item, MonthReport, Person, PersonAmounts, QuarterReport, Rent, Report } from "./types.ts";
 
 /**
  * Teilt einen Cent-Betrag nach Gewichten auf, sodass die Summe exakt stimmt
@@ -167,4 +167,43 @@ export function buildReport(
     categories: [...catMap.values()].filter((c) => c.total !== 0),
     totals,
   };
+}
+
+/** Kalenderquartal eines Monats, mit erstem und letztem Monat. */
+export function quarterOf(month: string): { year: number; quarter: number; from: string; to: string } {
+  const idx = monthIndex(month);
+  const start = idx - (idx % 3);
+  return { year: Math.floor(idx / 12), quarter: Math.floor((idx % 12) / 3) + 1, from: monthFromIndex(start), to: monthFromIndex(start + 2) };
+}
+
+/**
+ * Fasst einen Bericht nach Kalenderquartalen zusammen. Weil wiederkehrende Posten automatisch
+ * weiterlaufen, enthält ein künftiges Quartal die Prognose – daraus ergibt sich der Quartalsabschlag.
+ * Es werden nur Quartale ausgegeben, die der Bericht vollständig abdeckt.
+ */
+export function buildQuarters(report: Report, now: string): QuarterReport[] {
+  const byKey = new Map<string, { q: QuarterReport; months: number }>();
+  for (const m of report.months) {
+    const { year, quarter, from, to } = quarterOf(m.month);
+    const key = `${year}-Q${quarter}`;
+    let entry = byKey.get(key);
+    if (!entry) {
+      const status = to < now ? "past" : from > now ? "future" : "current";
+      const persons: Record<number, PersonAmounts> = {};
+      for (const p of report.persons) persons[p.id] = emptyAmounts();
+      entry = { q: { key, year, quarter, from, to, status, costMonths: 0, rentTotal: 0, costTotal: 0, persons }, months: 0 };
+      byKey.set(key, entry);
+    }
+    entry.months++;
+    entry.q.rentTotal += m.rentTotal;
+    entry.q.costTotal += m.costTotal;
+    if (m.costTotal !== 0) entry.q.costMonths++;
+    for (const p of report.persons) {
+      const a = entry.q.persons[p.id];
+      a.rent += m.persons[p.id].rent;
+      a.costs += m.persons[p.id].costs;
+      a.total += m.persons[p.id].total;
+    }
+  }
+  return [...byKey.values()].filter((e) => e.months === 3).map((e) => e.q);
 }
