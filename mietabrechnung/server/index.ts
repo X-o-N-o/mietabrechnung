@@ -54,7 +54,7 @@ const route =
 
 // ---------- Lesefunktionen ----------
 const getPersons = () =>
-  db.prepare("SELECT id, name, role, shares, color, sort FROM persons ORDER BY sort, id").all() as unknown as Person[];
+  db.prepare("SELECT id, name, role, shares, color, sort, from_month AS fromMonth, to_month AS toMonth FROM persons ORDER BY sort, id").all() as unknown as Person[];
 const getCategories = () =>
   db.prepare("SELECT id, name, color FROM categories ORDER BY name COLLATE NOCASE").all() as unknown as Category[];
 const getRents = () =>
@@ -64,11 +64,16 @@ const getRents = () =>
 function personInput(b: any) {
   const role = b.role === "owner" || b.role === "tenant" ? b.role : null;
   if (!role) throw new HttpError(400, "Rolle ist ungültig");
+  const fromMonth = b.fromMonth ? month(b.fromMonth, "Im Haus ab") : null;
+  const toMonth = b.toMonth ? month(b.toMonth, "Im Haus bis") : null;
+  if (fromMonth && toMonth && toMonth < fromMonth) throw new HttpError(400, "„Im Haus bis“ liegt vor „Im Haus ab“");
   return {
     name: str(b.name, "Name", { max: 60 }),
     role,
     shares: int(b.shares, "Anteile", { min: 0 }),
     color: str(b.color, "Farbe", { max: 20 }),
+    fromMonth,
+    toMonth,
   };
 }
 app.get("/api/persons", route(() => getPersons()));
@@ -78,8 +83,8 @@ app.post(
     const p = personInput(req.body);
     const sort = (db.prepare("SELECT COALESCE(MAX(sort), -1) + 1 AS s FROM persons").get() as { s: number }).s;
     const r = db
-      .prepare("INSERT INTO persons (name, role, shares, color, sort) VALUES (?, ?, ?, ?, ?)")
-      .run(p.name, p.role, p.shares, p.color, sort);
+      .prepare("INSERT INTO persons (name, role, shares, color, sort, from_month, to_month) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(p.name, p.role, p.shares, p.color, sort, p.fromMonth, p.toMonth);
     return { id: Number(r.lastInsertRowid) };
   }),
 );
@@ -88,7 +93,9 @@ app.put(
   route((req) => {
     const p = personInput(req.body);
     changed(
-      db.prepare("UPDATE persons SET name = ?, role = ?, shares = ?, color = ? WHERE id = ?").run(p.name, p.role, p.shares, p.color, id(req)),
+      db
+        .prepare("UPDATE persons SET name = ?, role = ?, shares = ?, color = ?, from_month = ?, to_month = ? WHERE id = ?")
+        .run(p.name, p.role, p.shares, p.color, p.fromMonth, p.toMonth, id(req)),
     );
   }),
 );

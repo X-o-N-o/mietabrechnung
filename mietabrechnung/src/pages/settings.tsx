@@ -3,9 +3,10 @@ import { toast } from "sonner";
 import { Moon, Pencil, Plus, RefreshCw, Sun, Trash2, Zap } from "lucide-react";
 import type { Category, Person, Role } from "@shared/types.ts";
 import { api, useApiMutation, useCategories, useOstrom, usePersons } from "@/lib/api";
-import { formatEuro, monthLabel } from "@/lib/format";
+import { activeShares, isActive } from "@shared/calc.ts";
+import { currentMonth, formatEuro, monthLabel } from "@/lib/format";
 import { useTheme } from "@/components/layout";
-import { Avatar, Badge, Button, Card, CardHeader, ColorPicker, ConfirmButton, Dialog, Dot, Field, Input, PRESET_COLORS, PageHeader, Select } from "@/components/ui";
+import { Avatar, Badge, Button, Card, CardHeader, ColorPicker, ConfirmButton, Dialog, Dot, Field, Input, MonthInput, PRESET_COLORS, PageHeader, Select } from "@/components/ui";
 import { cn } from "@/lib/cn";
 
 export default function SettingsPage() {
@@ -17,7 +18,7 @@ export default function SettingsPage() {
 
   const removePerson = useApiMutation((id: number) => api("DELETE", `persons/${id}`), "Person entfernt");
   const removeCategory = useApiMutation((id: number) => api("DELETE", `categories/${id}`), "Kategorie gelöscht");
-  const totalShares = persons.reduce((s, p) => s + p.shares, 0);
+  const totalShares = activeShares(persons, currentMonth());
 
   return (
     <>
@@ -27,7 +28,7 @@ export default function SettingsPage() {
         <Card>
           <CardHeader
             title="Personen"
-            subtitle={`Nebenkosten werden durch ${totalShares} Anteile geteilt`}
+            subtitle={`Nebenkosten werden aktuell durch ${totalShares} Anteile geteilt`}
             action={
               <Button size="sm" onClick={() => setPersonDialog({ open: true })}>
                 <Plus className="h-3.5 w-3.5" /> Person
@@ -44,7 +45,12 @@ export default function SettingsPage() {
                     <Badge className={cn(p.role === "tenant" && "bg-accent/15 text-accent")}>{p.role === "tenant" ? "Mieter" : "Besitzer"}</Badge>
                   </p>
                   <p className="text-xs text-subtle">
-                    {p.shares} Anteil{p.shares === 1 ? "" : "e"} · {totalShares ? Math.round((p.shares / totalShares) * 1000) / 10 : 0} % der Nebenkosten
+                    {p.shares} Anteil{p.shares === 1 ? "" : "e"}
+                    {isActive(p, currentMonth())
+                      ? ` · ${totalShares ? Math.round((p.shares / totalShares) * 1000) / 10 : 0} % der Nebenkosten`
+                      : " · aktuell nicht im Haus"}
+                    {p.fromMonth ? ` · ab ${monthLabel(p.fromMonth)}` : ""}
+                    {p.toMonth ? ` · bis ${monthLabel(p.toMonth)}` : ""}
                   </p>
                 </div>
                 <div className="flex sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
@@ -56,7 +62,7 @@ export default function SettingsPage() {
                     size="icon"
                     aria-label="Entfernen"
                     title={`${p.name} entfernen?`}
-                    description="Die Aufteilung aller Monate wird danach ohne diese Person neu berechnet – auch rückwirkend."
+                    description="Die Aufteilung aller Monate wird danach ohne diese Person neu berechnet – auch rückwirkend. Bei einem Auszug stattdessen „Im Haus bis“ eintragen."
                     confirmLabel="Entfernen"
                     onConfirm={() => removePerson.mutate(p.id)}
                   >
@@ -139,18 +145,26 @@ export default function SettingsPage() {
 }
 
 function PersonDialog({ open, onOpenChange, person }: { open: boolean; onOpenChange: (o: boolean) => void; person?: Person | null }) {
-  const [form, setForm] = useState({ name: "", role: "tenant" as Role, shares: "1", color: PRESET_COLORS[0] });
+  const [form, setForm] = useState({ name: "", role: "tenant" as Role, shares: "1", color: PRESET_COLORS[0], fromMonth: "", toMonth: "" });
   useEffect(() => {
     if (open)
       setForm(
         person
-          ? { name: person.name, role: person.role, shares: String(person.shares), color: person.color }
-          : { name: "", role: "tenant", shares: "1", color: PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)] },
+          ? {
+              name: person.name,
+              role: person.role,
+              shares: String(person.shares),
+              color: person.color,
+              fromMonth: person.fromMonth ?? "",
+              toMonth: person.toMonth ?? "",
+            }
+          : { name: "", role: "tenant", shares: "1", color: PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)], fromMonth: "", toMonth: "" },
       );
   }, [open, person]);
 
   const shares = Number(form.shares);
-  const valid = form.name.trim() && Number.isInteger(shares) && shares >= 0;
+  const endBeforeStart = Boolean(form.fromMonth && form.toMonth && form.toMonth < form.fromMonth);
+  const valid = form.name.trim() && Number.isInteger(shares) && shares >= 0 && !endBeforeStart;
   const save = useApiMutation(
     (body: object) => (person ? api("PUT", `persons/${person.id}`, body) : api("POST", "persons", body)),
     person ? "Person gespeichert" : "Person angelegt",
@@ -162,7 +176,7 @@ function PersonDialog({ open, onOpenChange, person }: { open: boolean; onOpenCha
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (valid) save.mutate({ ...form, shares }, { onSuccess: () => onOpenChange(false) });
+          if (valid) save.mutate({ ...form, shares, fromMonth: form.fromMonth || null, toMonth: form.toMonth || null }, { onSuccess: () => onOpenChange(false) });
         }}
       >
         <Field label="Name">
@@ -177,6 +191,17 @@ function PersonDialog({ open, onOpenChange, person }: { open: boolean; onOpenCha
           </Field>
           <Field label="Anteile" hint="Standard: 1">
             <Input type="number" min={0} step={1} value={form.shares} onChange={(e) => setForm((f) => ({ ...f, shares: e.target.value }))} />
+          </Field>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Im Haus ab (optional)" hint="Einzugsmonat – davor keine Kosten">
+            <MonthInput optional value={form.fromMonth} onChange={(fromMonth) => setForm((f) => ({ ...f, fromMonth }))} />
+          </Field>
+          <Field
+            label="Im Haus bis (optional)"
+            hint={endBeforeStart ? <span className="text-danger">liegt vor dem Einzug</span> : "letzter Monat, zählt noch voll"}
+          >
+            <MonthInput optional min={form.fromMonth || undefined} value={form.toMonth} onChange={(toMonth) => setForm((f) => ({ ...f, toMonth }))} />
           </Field>
         </div>
         <Field label="Farbe">

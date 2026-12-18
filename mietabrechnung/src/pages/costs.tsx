@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { KeyRound, Pencil, Plus, Receipt, Repeat, Trash2, TrendingUp, Zap } from "lucide-react";
 import type { Item } from "@shared/types.ts";
-import { amountAt } from "@shared/calc.ts";
+import { activeShares, amountAt } from "@shared/calc.ts";
 import { api, useApiMutation, useCategories, useItems, usePersons, useReport } from "@/lib/api";
 import { currentMonth, formatEuro, intervalInfo, monthLabel } from "@/lib/format";
 import { Badge, Button, Card, ConfirmButton, Dot, Empty, PageHeader, Stat } from "@/components/ui";
@@ -21,7 +21,7 @@ export default function CostsPage() {
   const { data: persons = [] } = usePersons();
   const { data: report } = useReport(now, now);
   const catById = new Map(categories.map((c) => [c.id, c]));
-  const totalShares = persons.reduce((s, p) => s + p.shares, 0);
+  const totalShares = activeShares(persons, now);
   const remove = useApiMutation((id: number) => api("DELETE", `items/${id}`), "Posten gelöscht");
 
   const status = (i: Item): Status => {

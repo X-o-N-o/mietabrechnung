@@ -21,6 +21,13 @@ Erfasst die Miete und die Nebenkosten des ganzen Hauses und teilt sie auf.
 
 Änderungen an Personen oder Anteilen wirken sich rückwirkend auf alle Monate aus.
 
+## Ein- und Auszug
+
+Bei jeder Person lässt sich unter **Einstellungen → Personen** eintragen, ab welchem Monat und bis
+zu welchem Monat sie im Haus wohnt. Beide Monate zählen voll mit. Außerhalb des Zeitraums bekommt
+die Person keine Nebenkosten und keine Miete berechnet; die Kosten werden in diesen Monaten nur auf
+die übrigen Personen verteilt. Wohnt in einem Monat kein Mieter im Haus, fällt keine Miete an.
+
 ## In der Miete enthaltene Kosten
 
 Nicht alle Hauskosten werden umgelegt. Ein Posten mit dem Haken **„In der Miete enthalten“** wird

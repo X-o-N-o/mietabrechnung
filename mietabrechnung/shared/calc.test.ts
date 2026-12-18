@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { amountAt, buildQuarters, buildReport, expandItems, quarterOf, rentForMonth, splitCents } from "./calc.ts";
+import { activeShares, amountAt, buildQuarters, buildReport, expandItems, isActive, quarterOf, rentForMonth, splitCents } from "./calc.ts";
 import type { Item, Person } from "./types.ts";
 
 const persons: Person[] = [
@@ -186,4 +186,39 @@ test("inRent: in der Miete enthaltene Posten zählen zu den Hauskosten, aber nic
   assert.ok(report.months[0].includedTotal > 0 && report.months[0].byItem[2] === report.months[0].includedTotal);
   // Quartalsabschlag enthält nur umlagefähige Kosten
   assert.equal(buildQuarters(report, "2027-01")[0].costTotal, 3 * 13000);
+});
+
+test("Ein-/Auszug: vor dem Einzug tragen Mieter keine Kosten und zahlen keine Miete", () => {
+  const withMoveIn: Person[] = persons.map((p) => (p.role === "tenant" ? { ...p, fromMonth: "2026-12" } : p));
+  const items = [
+    item({ id: 1, interval: 1, startMonth: "2026-10", amounts: [{ id: 1, validFrom: "2026-10", amount: 10000 }] }),
+    item({ id: 2, categoryId: 2, interval: 1, startMonth: "2026-10", inRent: true, amounts: [{ id: 2, validFrom: "2026-10", amount: 6000 }] }),
+  ];
+  const rents = [{ id: 1, amount: 80000, validFrom: "2026-10", note: "" }];
+  const r = buildReport("2026-10", "2026-12", withMoveIn, cats, rents, expandItems(items, "2026-10", "2026-12"));
+  const [okt, nov, dez] = r.months;
+  for (const m of [okt, nov]) {
+    assert.equal(m.rentTotal, 0, "ohne Mieter im Haus keine Miete");
+    assert.deepEqual([1, 2, 3, 4].map((id) => m.persons[id].costs), [5000, 5000, 0, 0]);
+    assert.deepEqual([1, 2, 3, 4].map((id) => m.persons[id].included), [3000, 3000, 0, 0]);
+    assert.deepEqual([3, 4].map((id) => m.persons[id].total), [0, 0]);
+  }
+  assert.equal(dez.rentTotal, 80000);
+  assert.deepEqual([1, 2, 3, 4].map((id) => dez.persons[id].costs), [2500, 2500, 2500, 2500]);
+  assert.deepEqual([3, 4].map((id) => dez.persons[id].total), [42500, 42500]);
+  // Summen bleiben vollständig
+  assert.equal(r.totals.costs, 30000);
+  assert.equal([1, 2, 3, 4].reduce((s, id) => s + r.totals.perPerson[id].costs, 0), 30000);
+  assert.equal([1, 2, 3, 4].reduce((s, id) => s + r.totals.perPerson[id].included, 0), 18000);
+
+  // Auszug: der letzte Monat zählt noch voll, danach teilen die übrigen
+  const moveOut: Person[] = persons.map((p) => (p.id === 4 ? { ...p, toMonth: "2026-11" } : p));
+  const r2 = buildReport("2026-11", "2026-12", moveOut, cats, rents, expandItems([items[0]], "2026-11", "2026-12"));
+  assert.equal(r2.months[0].persons[4].costs, 2500);
+  assert.equal(r2.months[0].persons[4].rent, 40000);
+  assert.equal(r2.months[1].persons[4].total, 0);
+  assert.equal(r2.months[1].persons[3].rent, 80000, "der verbleibende Mieter trägt die Gesamtmiete");
+  assert.equal(r2.months[1].persons[1].costs + r2.months[1].persons[2].costs + r2.months[1].persons[3].costs, 10000);
+  assert.equal(activeShares(moveOut, "2026-12"), 3);
+  assert.equal(isActive(withMoveIn[2], "2026-11"), false);
 });

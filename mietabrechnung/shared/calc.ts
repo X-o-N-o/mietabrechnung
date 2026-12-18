@@ -103,6 +103,16 @@ export function monthlyAmount(item: Item, month: string): number {
   return Math.round(amountAt(item, month) / item.interval);
 }
 
+/** Wohnt die Person in diesem Monat im Haus? (Ein- und Auszugsmonat zählen voll mit.) */
+export function isActive(p: Person, month: string): boolean {
+  return (!p.fromMonth || p.fromMonth <= month) && (!p.toMonth || month <= p.toMonth);
+}
+
+/** Summe der Anteile aller Personen, die in diesem Monat im Haus wohnen. */
+export function activeShares(persons: Person[], month: string): number {
+  return persons.reduce((s, p) => s + (isActive(p, month) ? p.shares : 0), 0);
+}
+
 const emptyAmounts = (): PersonAmounts => ({ rent: 0, costs: 0, included: 0, total: 0 });
 
 export function buildReport(
@@ -113,8 +123,7 @@ export function buildReport(
   rents: Rent[],
   charges: Charge[],
 ): Report {
-  const tenants = persons.filter((p) => p.role === "tenant");
-  const shares = persons.map((p) => p.shares);
+  const allTenants = persons.filter((p) => p.role === "tenant");
 
   const catMap = new Map(
     categories.map((c) => [c.id, { id: c.id, name: c.name, color: c.color, total: 0, included: 0, perPerson: {} as Record<number, number>, includedPerPerson: {} as Record<number, number> }]),
@@ -126,8 +135,12 @@ export function buildReport(
     const mr: MonthReport = { month, rentTotal: 0, costTotal: 0, includedTotal: 0, byCategory: {}, byItem: {}, persons: {} };
     for (const p of persons) mr.persons[p.id] = emptyAmounts();
 
-    // Miete: Gesamtbetrag zu gleichen Teilen auf die Mieter
-    mr.rentTotal = rentForMonth(rents, month);
+    // Nur wer in diesem Monat im Haus wohnt, trägt Kosten und zahlt Miete
+    const shares = persons.map((p) => (isActive(p, month) ? p.shares : 0));
+    const tenants = allTenants.filter((t) => isActive(t, month));
+
+    // Miete: Gesamtbetrag zu gleichen Teilen auf die Mieter; ohne Mieter im Haus fällt keine an
+    mr.rentTotal = tenants.length ? rentForMonth(rents, month) : 0;
     const rentSplit = splitCents(mr.rentTotal, tenants.map(() => 1), monthIndex(month));
     tenants.forEach((t, i) => (mr.persons[t.id].rent = rentSplit[i]));
 

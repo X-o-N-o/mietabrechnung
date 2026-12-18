@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { KeyRound, Plus, Trash2, Zap } from "lucide-react";
 import type { Item, Rent } from "@shared/types.ts";
-import { amountAt } from "@shared/calc.ts";
+import { activeShares, amountAt } from "@shared/calc.ts";
 import { api, useApiMutation, useCategories, useOstrom, usePersons } from "@/lib/api";
 import { INTERVALS, centsToInput, currentMonth, formatEuro, intervalInfo, monthLabel, parseEuro } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -46,7 +46,7 @@ function EuroInput({
 /** Hinweis, was ein Betrag pro Monat und je Anteil bedeutet. */
 function useSplitHint(amount: number | null, interval: number): ReactNode {
   const { data: persons = [] } = usePersons();
-  const shares = persons.reduce((s, p) => s + p.shares, 0);
+  const shares = activeShares(persons, currentMonth());
   if (amount === null || shares === 0) return undefined;
   if (interval <= 1) {
     return (

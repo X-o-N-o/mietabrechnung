@@ -8,6 +8,7 @@ import { ItemDialog } from "@/components/dialogs";
 import { CategoryPie, RentSplitChart, type CategorySlice } from "@/components/charts";
 import { QuarterForecastCard } from "@/components/quarters";
 import { cn } from "@/lib/cn";
+import { isActive } from "@shared/calc.ts";
 
 export default function Dashboard() {
   const [month, setMonth] = useState(currentMonth);
@@ -20,8 +21,9 @@ export default function Dashboard() {
 
   const cur = report.months[report.months.length - 1];
   const prev = report.months[report.months.length - 2];
-  const tenants = report.persons.filter((p) => p.role === "tenant");
-  const owners = report.persons.filter((p) => p.role === "owner");
+  const allTenants = report.persons.filter((p) => p.role === "tenant");
+  const tenants = allTenants.filter((p) => isActive(p, month));
+  const owners = report.persons.filter((p) => p.role === "owner" && isActive(p, month));
   const itemById = new Map(items.map((i) => [i.id, i]));
   const monthCosts = Object.entries(cur.byItem)
     .map(([id, amount]) => ({ item: itemById.get(Number(id)), amount }))
@@ -96,8 +98,12 @@ export default function Dashboard() {
           <Card className="sm:col-span-2">
             <Empty
               icon={<KeyRound className="h-5 w-5" />}
-              title="Keine Mieter angelegt"
-              text="Lege in den Einstellungen Personen mit der Rolle „Mieter“ an."
+              title={allTenants.length ? `Im ${monthLabel(month)} wohnt kein Mieter im Haus` : "Keine Mieter angelegt"}
+              text={
+                allTenants.length
+                  ? "Die Kosten dieses Monats tragen allein die Besitzer. Ein- und Auszugsmonat stehen in den Einstellungen bei der jeweiligen Person."
+                  : "Lege in den Einstellungen Personen mit der Rolle „Mieter“ an."
+              }
               action={
                 <Link href="/einstellungen">
                   <Button>Zu den Einstellungen</Button>
@@ -169,10 +175,10 @@ export default function Dashboard() {
           hint={
             tenants.length
               ? tenants.map((t) => `${t.name} ${formatEuro(cur.persons[t.id].costs)}`).join(" · ")
-              : "keine Mieter angelegt"
+              : "kein Mieter im Haus"
           }
         />
-        <Stat label="Gesamtmiete" value={formatEuro(cur.rentTotal)} hint={cur.rentTotal ? "für alle Mieter" : <Link href="/miete" className="text-accent">Miete festlegen →</Link>} />
+        <Stat label="Gesamtmiete" value={formatEuro(cur.rentTotal)} hint={cur.rentTotal ? "für alle Mieter" : tenants.length ? <Link href="/miete" className="text-accent">Miete festlegen →</Link> : "kein Mieter im Haus"} />
         <Stat
           label="Ø umlagefähig"
           value={formatEuro(avgCosts)}

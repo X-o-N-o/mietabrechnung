@@ -100,7 +100,13 @@ export async function exportPdf(report: Report, year: number) {
 
   // Seite 1: Gesamtübersicht
   head(`Nebenkostenabrechnung ${year}`, `Zeitraum 01.01.${year} – 31.12.${year} · Aufteilung nach Anteilen`);
-  const shareText = persons.map((p) => `${p.name} (${p.role === "tenant" ? "Mieter" : "Besitzer"}, ${p.shares} Anteil${p.shares === 1 ? "" : "e"})`).join(", ");
+  const shareText = persons
+    .map(
+      (p) =>
+        `${p.name} (${p.role === "tenant" ? "Mieter" : "Besitzer"}, ${p.shares} Anteil${p.shares === 1 ? "" : "e"}` +
+        `${p.fromMonth ? `, ab ${monthLabel(p.fromMonth)}` : ""}${p.toMonth ? `, bis ${monthLabel(p.toMonth)}` : ""})`,
+    )
+    .join(", ");
   doc.setFontSize(9);
   doc.text(doc.splitTextToSize(`Personen: ${shareText}`, W - 30), 15, 35);
 

@@ -9,6 +9,10 @@ export interface Person {
   shares: number;
   color: string;
   sort: number;
+  /** Erster Monat im Haus (YYYY-MM); leer = schon immer. Davor trägt die Person keine Kosten und zahlt keine Miete. */
+  fromMonth?: string | null;
+  /** Letzter Monat im Haus (YYYY-MM); leer = unbefristet */
+  toMonth?: string | null;
 }
 
 export interface Category {

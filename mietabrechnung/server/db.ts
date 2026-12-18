@@ -73,6 +73,11 @@ if (hasOldCosts) {
 }
 
 // Migration 1.1.0 → 1.2.0: automatische Quellen (Ostrom) und deren Monatswerte
+// Migration → 1.6.0: Ein- und Auszugsmonat je Person
+const personCols = db.prepare("PRAGMA table_info(persons)").all() as { name: string }[];
+if (!personCols.some((c) => c.name === "from_month")) db.exec("ALTER TABLE persons ADD COLUMN from_month TEXT");
+if (!personCols.some((c) => c.name === "to_month")) db.exec("ALTER TABLE persons ADD COLUMN to_month TEXT");
+
 const itemCols = db.prepare("PRAGMA table_info(items)").all() as { name: string }[];
 if (!itemCols.some((c) => c.name === "source")) db.exec("ALTER TABLE items ADD COLUMN source TEXT");
 // Migration → 1.4.0: Posten, die in der Miete enthalten sind (werden den Mietern nicht berechnet)

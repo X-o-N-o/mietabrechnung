@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0
+
+- Neu: Personen haben einen optionalen **Ein- und Auszugsmonat** („Im Haus ab“ / „Im Haus bis“).
+  Außerhalb dieses Zeitraums trägt die Person keine Nebenkosten und zahlt keine Miete; die Kosten
+  verteilen sich monatsgenau auf alle, die im jeweiligen Monat im Haus wohnen.
+
 ## 1.5.0
 
 - Übersicht: Balkendiagramm **„Monatliche Kosten“** – je Monat ein Balken, geteilt in Kosten,
