@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0
+
+- Übersicht: Balkendiagramm **„Monatliche Kosten“** – je Monat ein Balken, geteilt in Kosten,
+  die in der Miete enthalten sind, und Kosten on top (umgelegt).
+- Übersicht: Tortendiagramm **„Kosten nach Kategorie“** für den gewählten Monat; beim Überfahren
+  erscheinen die einzelnen Posten der Kategorie.
+- Korrektur: Die **Anteile der Besitzer** enthalten jetzt alle Hauskosten, auch die in der Miete
+  enthaltenen (bisher nur die umgelegten). Endabrechnung, Statistik, PDF und CSV weisen den
+  Anteil je Person aus; bei Mietern ist er mit der Miete abgegolten und wird nicht berechnet.
+
 ## 1.4.2
 
 - Übersicht: Unter den Mieter-Karten laufen die Beträge in eine gemeinsame Karte

@@ -141,7 +141,7 @@ export default function SettlementPage() {
                   <tbody className="divide-y divide-line">
                     <tr>
                       <td colSpan={2 + persons.length} className="pb-2 pt-6 text-[12px] font-medium uppercase tracking-wide text-subtle">
-                        In der Miete enthalten · wird nicht umgelegt
+                        In der Miete enthalten · wird nicht umgelegt · Anteil der Mieter ist mit der Miete abgegolten
                       </td>
                     </tr>
                     {report.categories
@@ -156,8 +156,8 @@ export default function SettlementPage() {
                           </td>
                           <td className="py-2.5 text-right tnum">{formatEuro(c.included)}</td>
                           {persons.map((p) => (
-                            <td key={p.id} className="py-2.5 text-right text-subtle">
-                              –
+                            <td key={p.id} className={cn("py-2.5 text-right tnum", p.role === "tenant" && "text-subtle")}>
+                              {formatEuro(c.includedPerPerson[p.id] ?? 0)}
                             </td>
                           ))}
                         </tr>
@@ -165,7 +165,23 @@ export default function SettlementPage() {
                     <tr className="font-medium">
                       <td className="py-2.5">Summe in der Miete enthalten</td>
                       <td className="py-2.5 text-right tnum">{formatEuro(report.totals.included)}</td>
-                      <td colSpan={persons.length} />
+                      {persons.map((p) => (
+                        <td key={p.id} className={cn("py-2.5 text-right tnum", p.role === "tenant" && "font-normal text-subtle")}>
+                          {formatEuro(report.totals.perPerson[p.id].included)}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr className="border-t-2 border-line font-semibold">
+                      <td className="py-2.5">Alle Nebenkosten je Anteil</td>
+                      <td className="py-2.5 text-right tnum">{formatEuro(report.totals.costs + report.totals.included)}</td>
+                      {persons.map((p) => {
+                        const a = report.totals.perPerson[p.id];
+                        return (
+                          <td key={p.id} className={cn("py-2.5 text-right tnum", p.role === "tenant" && "font-normal text-subtle")}>
+                            {formatEuro(a.costs + a.included)}
+                          </td>
+                        );
+                      })}
                     </tr>
                   </tbody>
                 )}

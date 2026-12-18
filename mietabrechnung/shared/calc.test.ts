@@ -175,6 +175,13 @@ test("inRent: in der Miete enthaltene Posten zählen zu den Hauskosten, aber nic
   assert.equal(grund.total, 0);
   assert.equal(grund.included, 43033);
   assert.deepEqual(grund.perPerson, {});
+  // Der Anteil nach Köpfen wird je Person ausgewiesen und geht ohne Rest auf
+  const inc = persons.map((p) => report.totals.perPerson[p.id].included);
+  assert.equal(inc.reduce((a, b) => a + b, 0), 43033);
+  assert.ok(Math.max(...inc) - Math.min(...inc) <= 12, "gleichmäßig verteilt (höchstens 1 Cent je Monat Abweichung)");
+  assert.equal(Object.values(grund.includedPerPerson).reduce((a, b) => a + b, 0), 43033);
+  // … zählt aber nicht zum Zahlbetrag
+  for (const p of persons) assert.equal(report.totals.perPerson[p.id].total, report.totals.perPerson[p.id].rent + 3 * 13000);
   assert.equal(report.months[0].costTotal, 13000);
   assert.ok(report.months[0].includedTotal > 0 && report.months[0].byItem[2] === report.months[0].includedTotal);
   // Quartalsabschlag enthält nur umlagefähige Kosten

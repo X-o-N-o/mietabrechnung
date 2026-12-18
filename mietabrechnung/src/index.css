@@ -14,6 +14,9 @@
   --accent-fg: 255 255 255;
   --danger: 220 38 38;
   --warn: 180 83 9;
+  /* Diagramm-Serien: mit dem dataviz-Validator gegen die jeweilige Fläche geprüft */
+  --chart-in-rent: #257de0;
+  --chart-on-top: #059669;
   color-scheme: light;
 }
 
@@ -29,6 +32,8 @@
   --accent-fg: 3 28 20;
   --danger: 248 113 113;
   --warn: 251 191 36;
+  --chart-in-rent: #338ced;
+  --chart-on-top: #00a888;
   color-scheme: dark;
 }
 

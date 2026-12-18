@@ -40,9 +40,15 @@ export function exportCsv(report: Report, year: number) {
 
   if (report.totals.included !== 0) {
     rows.push([]);
-    rows.push(["In der Miete enthalten (nicht umgelegt)", "Haus gesamt"]);
-    for (const c of report.categories.filter((c) => c.included !== 0)) rows.push([c.name, num(c.included)]);
-    rows.push(["Summe in der Miete enthalten", num(report.totals.included)]);
+    rows.push(["In der Miete enthalten (nicht umgelegt; Anteil der Mieter mit der Miete abgegolten)", "Haus gesamt", ...persons.map((p) => `${p.name} Anteil`)]);
+    for (const c of report.categories.filter((c) => c.included !== 0))
+      rows.push([c.name, num(c.included), ...persons.map((p) => num(c.includedPerPerson[p.id] ?? 0))]);
+    rows.push(["Summe in der Miete enthalten", num(report.totals.included), ...persons.map((p) => num(report.totals.perPerson[p.id].included))]);
+    rows.push([
+      "Alle Nebenkosten je Anteil",
+      num(report.totals.costs + report.totals.included),
+      ...persons.map((p) => num(report.totals.perPerson[p.id].costs + report.totals.perPerson[p.id].included)),
+    ]);
   }
 
   const tenants = persons.filter((p) => p.role === "tenant");
@@ -131,14 +137,33 @@ export async function exportPdf(report: Report, year: number) {
     autoTable(doc, {
       ...tableStyle,
       startY: lastY() + 22,
-      head: [["In der Miete enthalten – wird nicht umgelegt", "Haus gesamt"]],
-      body: report.categories.filter((c) => c.included !== 0).map((c) => [c.name, eur(c.included)]),
-      foot: [["Summe", eur(report.totals.included)]],
-      columnStyles: { 1: { halign: "right" } },
+      head: [["In der Miete enthalten – nicht umgelegt", "Haus gesamt", ...persons.map((p) => p.name)]],
+      body: report.categories
+        .filter((c) => c.included !== 0)
+        .map((c) => [c.name, eur(c.included), ...persons.map((p) => eur(c.includedPerPerson[p.id] ?? 0))]),
+      foot: [
+        ["Summe", eur(report.totals.included), ...persons.map((p) => eur(report.totals.perPerson[p.id].included))],
+        [
+          "Alle Nebenkosten je Anteil",
+          eur(report.totals.costs + report.totals.included),
+          ...persons.map((p) => eur(report.totals.perPerson[p.id].costs + report.totals.perPerson[p.id].included)),
+        ],
+      ],
+      columnStyles: numCols,
       didParseCell: (d) => {
         if ((d.section === "head" || d.section === "foot") && d.column.index > 0) d.cell.styles.halign = "right";
       },
     });
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 107, 122);
+    doc.text(
+      doc.splitTextToSize(
+        "Diese Kosten tragen die Besitzer. Der Anteil der Mieter ist mit der Miete abgegolten und wird nicht berechnet.",
+        W - 30,
+      ),
+      15,
+      lastY() + 8,
+    );
   }
 
   // Je Mieter eine eigene Seite

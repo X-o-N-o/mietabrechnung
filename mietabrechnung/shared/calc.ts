@@ -103,7 +103,7 @@ export function monthlyAmount(item: Item, month: string): number {
   return Math.round(amountAt(item, month) / item.interval);
 }
 
-const emptyAmounts = (): PersonAmounts => ({ rent: 0, costs: 0, total: 0 });
+const emptyAmounts = (): PersonAmounts => ({ rent: 0, costs: 0, included: 0, total: 0 });
 
 export function buildReport(
   from: string,
@@ -117,7 +117,7 @@ export function buildReport(
   const shares = persons.map((p) => p.shares);
 
   const catMap = new Map(
-    categories.map((c) => [c.id, { id: c.id, name: c.name, color: c.color, total: 0, included: 0, perPerson: {} as Record<number, number> }]),
+    categories.map((c) => [c.id, { id: c.id, name: c.name, color: c.color, total: 0, included: 0, perPerson: {} as Record<number, number>, includedPerPerson: {} as Record<number, number> }]),
   );
   const totals = { rent: 0, costs: 0, included: 0, perPerson: {} as Record<number, PersonAmounts> };
   for (const p of persons) totals.perPerson[p.id] = emptyAmounts();
@@ -135,11 +135,18 @@ export function buildReport(
     for (const c of charges) {
       if (c.month !== month) continue;
       if (c.inRent) {
-        // In der Miete enthalten: zählt zu den Hauskosten, wird aber niemandem berechnet
+        // In der Miete enthalten: zählt zu den Hauskosten, wird aber niemandem berechnet.
+        // Der Anteil nach Köpfen wird trotzdem ausgewiesen: Besitzer tragen ihn selbst,
+        // bei Mietern ist er mit der Miete abgegolten.
         mr.includedTotal += c.amount;
         mr.byItem[c.itemId] = (mr.byItem[c.itemId] ?? 0) + c.amount;
         const cat = catMap.get(c.categoryId);
         if (cat) cat.included += c.amount;
+        const split = splitCents(c.amount, shares, c.itemId + monthIndex(month));
+        persons.forEach((p, i) => {
+          mr.persons[p.id].included += split[i];
+          if (cat) cat.includedPerPerson[p.id] = (cat.includedPerPerson[p.id] ?? 0) + split[i];
+        });
         continue;
       }
       mr.costTotal += c.amount;
@@ -160,6 +167,7 @@ export function buildReport(
       const t = totals.perPerson[p.id];
       t.rent += a.rent;
       t.costs += a.costs;
+      t.included += a.included;
       t.total += a.total;
     }
     totals.rent += mr.rentTotal;
@@ -211,6 +219,7 @@ export function buildQuarters(report: Report, now: string): QuarterReport[] {
       const a = entry.q.persons[p.id];
       a.rent += m.persons[p.id].rent;
       a.costs += m.persons[p.id].costs;
+      a.included += m.persons[p.id].included;
       a.total += m.persons[p.id].total;
     }
   }

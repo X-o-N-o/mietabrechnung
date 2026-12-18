@@ -66,7 +66,14 @@ export interface Charge {
 
 export interface PersonAmounts {
   rent: number;
+  /** Anteil an den umlagefähigen Nebenkosten */
   costs: number;
+  /**
+   * Anteil (nach Köpfen) an den Kosten, die in der Miete enthalten sind. Besitzer tragen ihn selbst,
+   * bei Mietern ist er mit der Miete abgegolten – er zählt deshalb nicht zu `total`.
+   */
+  included: number;
+  /** Miete + umlagefähige Nebenkosten */
   total: number;
 }
 
@@ -89,6 +96,8 @@ export interface CategoryReport {
   total: number; // umlagefähig
   included: number; // in der Miete enthalten, nicht umgelegt
   perPerson: Record<number, number>;
+  /** Anteil je Person an `included` (bei Mietern mit der Miete abgegolten) */
+  includedPerPerson: Record<number, number>;
 }
 
 export interface Report {

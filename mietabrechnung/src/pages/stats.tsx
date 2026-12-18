@@ -125,7 +125,7 @@ export default function StatsPage() {
           </div>
 
           <Card className="mt-4">
-            <CardHeader title="Jahressumme je Person" subtitle="Miete und Nebenkosten-Anteil" />
+            <CardHeader title="Jahressumme je Person" subtitle="Mieter: Miete und Nebenkosten-Anteil · Besitzer: Anteil an allen Hauskosten" />
             <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
               {report.persons.map((p) => {
                 const a = report.totals.perPerson[p.id];
@@ -136,9 +136,13 @@ export default function StatsPage() {
                       <span className="font-medium">{p.name}</span>
                       <span className="ml-auto text-xs text-subtle">{p.role === "tenant" ? "Mieter" : "Besitzer"}</span>
                     </div>
-                    <p className="mt-3 text-xl font-semibold tnum">{formatEuro(a.total)}</p>
+                    <p className="mt-3 text-xl font-semibold tnum">{formatEuro(p.role === "owner" ? a.costs + a.included : a.total)}</p>
                     <p className="mt-1 text-xs text-subtle tnum">
-                      {p.role === "tenant" ? `Miete ${formatEuro(a.rent)} · ` : ""}NK {formatEuro(a.costs)}
+                      {p.role === "tenant"
+                        ? `Miete ${formatEuro(a.rent)} · NK ${formatEuro(a.costs)}`
+                        : a.included
+                          ? `NK ${formatEuro(a.costs)} umgelegt + ${formatEuro(a.included)} in Miete enthalten`
+                          : `NK ${formatEuro(a.costs)}`}
                     </p>
                   </div>
                 );

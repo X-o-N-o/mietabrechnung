@@ -5,7 +5,7 @@ import { useCategories, useItems, useReport } from "@/lib/api";
 import { addMonths, currentMonth, formatEuro, intervalInfo, monthLabel, percentChange } from "@/lib/format";
 import { Avatar, Badge, Button, Card, CardHeader, Delta, Dot, Empty, MonthPicker, PageHeader, Stat } from "@/components/ui";
 import { ItemDialog } from "@/components/dialogs";
-import { MonthlyCostsChart } from "@/components/charts";
+import { CategoryPie, RentSplitChart, type CategorySlice } from "@/components/charts";
 import { QuarterForecastCard } from "@/components/quarters";
 import { cn } from "@/lib/cn";
 
@@ -34,6 +34,19 @@ export default function Dashboard() {
   const tenantRent = tenants.reduce((s, t) => s + cur.persons[t.id].rent, 0);
   const tenantTotal = tenants.reduce((s, t) => s + cur.persons[t.id].total, 0);
   const catById = new Map(categories.map((c) => [c.id, c]));
+  // Tortendiagramm: alle Hauskosten des Monats je Kategorie, mit den einzelnen Posten für den Tooltip
+  const sliceById = new Map<number, CategorySlice>();
+  for (const { item, amount } of monthCosts) {
+    if (!item || amount <= 0) continue;
+    const cat = catById.get(item.categoryId);
+    const slice =
+      sliceById.get(item.categoryId) ??
+      ({ id: item.categoryId, name: cat?.name ?? "Unbekannt", color: cat?.color ?? "#64748b", total: 0, items: [] } satisfies CategorySlice);
+    slice.total += amount;
+    slice.items.push({ id: item.id, label: item.description || intervalInfo(item.interval).label, amount, inRent: item.inRent });
+    sliceById.set(item.categoryId, slice);
+  }
+  const slices = [...sliceById.values()];
   // Durchschnitt nur über Monate, in denen überhaupt Kosten anfielen (sonst verfälschen Monate vor dem ersten Posten)
   const costMonths = report.months.filter((m) => m.costTotal !== 0).length;
   const avgCosts = costMonths ? Math.round(report.totals.costs / costMonths) : 0;
@@ -170,20 +183,32 @@ export default function Dashboard() {
       <QuarterForecastCard month={month} className="mt-4" />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-5">
-        {/* Verlauf */}
+        {/* Monatliche Kosten: in der Miete enthalten / on top */}
         <Card className="lg:col-span-3">
-          <CardHeader title="Nebenkosten-Verlauf" subtitle="Letzte 12 Monate nach Kategorie" />
+          <CardHeader title="Monatliche Kosten" subtitle="Letzte 12 Monate · ganzes Haus, in der Miete enthalten und on top" />
           <div className="px-3 pb-4 pt-4 sm:px-5">
-            {report.totals.costs ? (
-              <MonthlyCostsChart report={report} />
+            {report.totals.costs || report.totals.included ? (
+              <RentSplitChart report={report} height={330} />
             ) : (
               <Empty icon={<Receipt className="h-5 w-5" />} title="Noch keine Daten" text="Sobald Nebenkosten erfasst sind, erscheint hier der Verlauf." />
             )}
           </div>
         </Card>
 
+        {/* Kosten nach Kategorie */}
+        <Card className="lg:col-span-2">
+          <CardHeader title="Kosten nach Kategorie" subtitle={`${monthLabel(month)} · Segment zeigt die Posten`} />
+          <div className="px-5 pb-5 pt-4">
+            {slices.length ? (
+              <CategoryPie slices={slices} />
+            ) : (
+              <Empty icon={<Receipt className="h-5 w-5" />} title="Keine Posten" text={`Für ${monthLabel(month)} fallen keine Kosten an.`} />
+            )}
+          </div>
+        </Card>
+
         {/* Posten des Monats */}
-        <Card className="flex flex-col lg:col-span-2">
+        <Card className="flex flex-col lg:col-span-5">
           <CardHeader
             title="Posten im Monat"
             subtitle={`${monthCosts.length} Posten · ${formatEuro(cur.costTotal)}${cur.includedTotal ? ` · + ${formatEuro(cur.includedTotal)} in Miete` : ""}`}
@@ -206,7 +231,7 @@ export default function Dashboard() {
                 }
               />
             ) : (
-              <ul>
+              <ul className="lg:grid lg:grid-cols-2 lg:gap-x-2">
                 {monthCosts.map(({ item: c, amount }) => {
                   const cat = catById.get(c!.categoryId);
                   const info = intervalInfo(c!.interval);
@@ -242,7 +267,7 @@ export default function Dashboard() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="text-[15px] font-semibold tracking-tight">Anteile der Besitzer</p>
-              <p className="mt-0.5 text-[13px] text-muted">Werden ausgewiesen, aber nicht in Rechnung gestellt</p>
+              <p className="mt-0.5 text-[13px] text-muted">Anteil an allen Hauskosten – wird ausgewiesen, aber nicht in Rechnung gestellt</p>
             </div>
             <div className="flex flex-wrap gap-6">
               {owners.map((o) => (
@@ -252,7 +277,12 @@ export default function Dashboard() {
                     <p className="text-sm font-medium">
                       {o.name} <Badge className="ml-1">Besitzer</Badge>
                     </p>
-                    <p className="text-sm text-muted tnum">{formatEuro(cur.persons[o.id].costs)}</p>
+                    <p className="text-sm text-muted tnum">{formatEuro(cur.persons[o.id].costs + cur.persons[o.id].included)}</p>
+                    {cur.persons[o.id].included !== 0 && (
+                      <p className="text-xs text-subtle tnum">
+                        {formatEuro(cur.persons[o.id].costs)} umgelegt + {formatEuro(cur.persons[o.id].included)} in Miete enthalten
+                      </p>
+                    )}
                   </div>
                 </div>
               ))}
