@@ -6,7 +6,7 @@ import { addMonths, currentMonth, formatEuro, intervalInfo, monthLabel, percentC
 import { Avatar, Badge, Button, Card, CardHeader, Delta, Dot, Empty, MonthPicker, PageHeader, Stat } from "@/components/ui";
 import { ItemDialog } from "@/components/dialogs";
 import { CategoryPie, RentSplitChart, type CategorySlice } from "@/components/charts";
-import { QuarterForecastCard } from "@/components/quarters";
+import { QuarterForecastCard, TenantTransferCard } from "@/components/quarters";
 import { cn } from "@/lib/cn";
 import { isActive } from "@shared/calc.ts";
 
@@ -153,6 +153,8 @@ export default function Dashboard() {
           </Card>
         </>
       )}
+
+      <TenantTransferCard month={month} onSelectMonth={setMonth} className="mt-4" />
 
       {/* Kennzahlen */}
       <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">

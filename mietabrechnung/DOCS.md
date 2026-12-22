@@ -43,6 +43,12 @@ Quartal, die Endabrechnung alle vier Quartale des Jahres. Abgeschlossene Quartal
 tatsächlich eingetragenen Werte; laufende und künftige sind als „Prognose“ markiert und ändern
 sich, sobald ein Betrag angepasst wird. Die vier Quartale ergeben zusammen exakt die Jahressumme.
 
+## Monatliche Überweisung
+
+Die Übersicht zeigt für vier Quartale, was alle Mieter zusammen je Monat an Nebenkosten überweisen,
+ohne Miete, und darunter die Summe je Quartal. Gezeigt wird das Kalenderjahr des gewählten Monats;
+im Einzugsjahr beginnt die Anzeige mit dem Quartal des Einzugs.
+
 ## Ostrom (dynamischer Stromtarif)
 
 Optional können die Stromkosten automatisch aus Ostrom kommen. Dafür im

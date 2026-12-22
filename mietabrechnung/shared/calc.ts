@@ -207,6 +207,20 @@ export function quarterOf(month: string): { year: number; quarter: number; from:
 }
 
 /**
+ * Zeitraum für die Überweisungs-Übersicht der Mieter: vier volle Quartale, normalerweise das
+ * Kalenderjahr von `month`. Im Einzugsjahr beginnt er erst mit dem Quartal des ersten Einzugs,
+ * damit statt leerer Monate vor dem Einzug die kommenden Monate zu sehen sind.
+ */
+export function transferWindow(month: string, tenants: Person[]): { from: string; to: string } {
+  let from = `${month.slice(0, 4)}-01`;
+  if (tenants.length && tenants.every((t) => t.fromMonth)) {
+    const moveIn = quarterOf(tenants.map((t) => t.fromMonth!).sort()[0]).from;
+    if (moveIn > from) from = moveIn;
+  }
+  return { from, to: monthFromIndex(monthIndex(from) + 11) };
+}
+
+/**
  * Fasst einen Bericht nach Kalenderquartalen zusammen. Weil wiederkehrende Posten automatisch
  * weiterlaufen, enthält ein künftiges Quartal die Prognose – daraus ergibt sich der Quartalsabschlag.
  * Es werden nur Quartale ausgegeben, die der Bericht vollständig abdeckt.

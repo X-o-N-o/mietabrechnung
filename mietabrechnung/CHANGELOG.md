@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0
+
+- Übersicht: Unter der gemeinsamen Karte der Mieter zeigt **„Monatliche Überweisung Nebenkosten“**
+  je Monat einen Balken mit dem Betrag, den alle Mieter zusammen an Nebenkosten überweisen (ohne
+  Miete), dazu die Summe je Quartal. Ein Klick auf einen Balken wählt den Monat aus.
+
 ## 1.6.0
 
 - Neu: Personen haben einen optionalen **Ein- und Auszugsmonat** („Im Haus ab“ / „Im Haus bis“).

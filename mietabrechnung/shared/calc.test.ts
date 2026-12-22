@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeShares, amountAt, buildQuarters, buildReport, expandItems, isActive, quarterOf, rentForMonth, splitCents } from "./calc.ts";
+import { activeShares, amountAt, buildQuarters, buildReport, expandItems, isActive, quarterOf, rentForMonth, splitCents, transferWindow } from "./calc.ts";
 import type { Item, Person } from "./types.ts";
 
 const persons: Person[] = [
@@ -221,4 +221,16 @@ test("Ein-/Auszug: vor dem Einzug tragen Mieter keine Kosten und zahlen keine Mi
   assert.equal(r2.months[1].persons[1].costs + r2.months[1].persons[2].costs + r2.months[1].persons[3].costs, 10000);
   assert.equal(activeShares(moveOut, "2026-12"), 3);
   assert.equal(isActive(withMoveIn[2], "2026-11"), false);
+});
+
+test("transferWindow: Kalenderjahr, im Einzugsjahr ab dem Einzugsquartal", () => {
+  const tenants = persons.filter((p) => p.role === "tenant");
+  const moved = tenants.map((p) => ({ ...p, fromMonth: "2026-12" }));
+  assert.deepEqual(transferWindow("2026-12", moved), { from: "2026-10", to: "2027-09" });
+  assert.deepEqual(transferWindow("2027-01", moved), { from: "2027-01", to: "2027-12" });
+  assert.deepEqual(transferWindow("2028-06", moved), { from: "2028-01", to: "2028-12" });
+  // Wohnt ein Mieter schon immer im Haus, bleibt es beim Kalenderjahr
+  assert.deepEqual(transferWindow("2026-12", [moved[0], tenants[1]]), { from: "2026-01", to: "2026-12" });
+  // Der früheste Einzug zählt
+  assert.deepEqual(transferWindow("2026-12", [moved[0], { ...moved[1], fromMonth: "2026-05" }]), { from: "2026-04", to: "2027-03" });
 });

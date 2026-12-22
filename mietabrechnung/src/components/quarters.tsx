@@ -1,9 +1,9 @@
 import { Link } from "wouter";
 import { ArrowRight } from "lucide-react";
 import type { QuarterReport, Report } from "@shared/types.ts";
-import { buildQuarters, quarterOf } from "@shared/calc.ts";
-import { useReport } from "@/lib/api";
-import { addMonths, currentMonth, formatEuro, quarterLabel, quarterRange } from "@/lib/format";
+import { buildQuarters, isActive, quarterOf, transferWindow } from "@shared/calc.ts";
+import { usePersons, useReport } from "@/lib/api";
+import { addMonths, currentMonth, formatEuro, monthLabel, monthShort, quarterLabel, quarterRange } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Avatar, Badge, Card, CardHeader, Dot } from "./ui";
 
@@ -15,6 +15,79 @@ const STATUS: Record<QuarterReport["status"], { label: string; className: string
 
 export function QuarterStatus({ status }: { status: QuarterReport["status"] }) {
   return <Badge className={STATUS[status].className}>{STATUS[status].label}</Badge>;
+}
+
+/** Betrag ohne Währungszeichen, damit er über einen schmalen Balken passt. */
+const plainAmount = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Übersicht: Was die Mieter zusammen jeden Monat an Nebenkosten überweisen (ohne Miete),
+ * als Balken je Monat, gruppiert nach Quartal mit der Quartalssumme darunter.
+ */
+export function TenantTransferCard({ month, onSelectMonth, className }: { month: string; onSelectMonth: (m: string) => void; className?: string }) {
+  const { data: allPersons = [] } = usePersons();
+  const { from, to } = transferWindow(month, allPersons.filter((p) => p.role === "tenant"));
+  const { data: report } = useReport(from, to);
+  // Beim Jahreswechsel liefert die Abfrage kurz noch den alten Zeitraum
+  if (!report || report.from !== from) return null;
+
+  const tenants = report.persons.filter((p) => p.role === "tenant");
+  const together = (persons: Record<number, { costs: number }>) => tenants.reduce((s, t) => s + (persons[t.id]?.costs ?? 0), 0);
+  const months = report.months.map((m) => ({ month: m.month, amount: together(m.persons), inHouse: tenants.some((t) => isActive(t, m.month)) }));
+  const max = Math.max(...months.map((m) => m.amount));
+  if (tenants.length === 0 || max <= 0) return null;
+
+  return (
+    <Card className={className}>
+      <CardHeader
+        title="Monatliche Überweisung Nebenkosten"
+        subtitle={`${tenants.map((t) => t.name).join(" + ")} zusammen, ohne Miete · Beträge in\u00a0€`}
+      />
+      <div className="grid grid-cols-1 gap-3 p-5 min-[360px]:grid-cols-2 lg:grid-cols-4">
+        {buildQuarters(report, currentMonth()).map((q) => (
+          <div key={q.key} className="flex flex-col rounded-xl border border-line bg-bg/40 p-3">
+            <div className="grid grid-cols-3 gap-1">
+              {months
+                .filter((m) => m.month >= q.from && m.month <= q.to)
+                .map((m) => {
+                  const selected = m.month === month;
+                  return (
+                    <button
+                      key={m.month}
+                      type="button"
+                      onClick={() => onSelectMonth(m.month)}
+                      aria-pressed={selected}
+                      aria-label={`${monthLabel(m.month)}: ${m.inHouse ? formatEuro(m.amount) : "kein Mieter im Haus"}`}
+                      title={`${monthLabel(m.month)}: ${m.inHouse ? formatEuro(m.amount) : "kein Mieter im Haus"}`}
+                      className="group flex flex-col items-center rounded-lg pb-1 pt-1.5 transition-colors hover:bg-raised"
+                    >
+                      <span className="flex h-32 w-full flex-col items-center justify-end">
+                        <span className={cn("mb-1 text-[10px] tnum sm:text-[11px]", selected ? "font-semibold text-fg" : "text-muted")}>
+                          {m.inHouse ? plainAmount.format(m.amount / 100) : "–"}
+                        </span>
+                        <span
+                          className={cn("w-6 rounded-t-[4px] transition-opacity", !selected && "opacity-50 group-hover:opacity-80")}
+                          style={{ height: `${(Math.max(m.amount, 0) / max) * 80}%`, backgroundColor: "var(--chart-on-top)" }}
+                        />
+                      </span>
+                      <span className="h-px w-full bg-line" />
+                      <span className={cn("mt-1 text-xs", selected ? "font-semibold text-fg" : "text-subtle")}>{monthShort(m.month)}</span>
+                    </button>
+                  );
+                })}
+            </div>
+            <div className="mt-2 border-t border-line pt-2.5">
+              <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <p className="whitespace-nowrap text-[13px] text-muted">{quarterLabel(q)}</p>
+                <QuarterStatus status={q.status} />
+              </div>
+              <p className="mt-1 text-lg font-semibold tracking-tight tnum">{formatEuro(together(q.persons))}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
 }
 
 /** Übersicht: Nebenkosten-Abschlag des laufenden und des nächsten Quartals je Mieter. */
