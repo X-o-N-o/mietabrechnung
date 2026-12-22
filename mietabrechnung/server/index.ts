@@ -3,7 +3,6 @@ import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { db } from "./db.ts";
-import { ostromConfig, ostromStatus, startOstromSchedule, syncOstrom } from "./ostrom.ts";
 import { buildReport, expandItems, monthIndex } from "../shared/calc.ts";
 import type { Category, Item, ItemAmount, Person, Rent } from "../shared/types.ts";
 
@@ -24,8 +23,11 @@ function str(v: unknown, field: string, { required = true, max = 200 } = {}): st
   if (s.length > max) throw new HttpError(400, `${field} ist zu lang`);
   return s;
 }
-function int(v: unknown, field: string, { min = -Infinity } = {}): number {
+/** Größter zulässiger Betrag (10 Mio. €): fängt Tippfehler ab, bevor sie die Berechnung unbrauchbar machen. */
+const MAX_CENTS = 1_000_000_000;
+function int(v: unknown, field: string, { min = -MAX_CENTS, max = MAX_CENTS } = {}): number {
   if (typeof v !== "number" || !Number.isInteger(v) || v < min) throw new HttpError(400, `${field} ist ungültig`);
+  if (v > max) throw new HttpError(400, `${field} ist zu groß`);
   return v;
 }
 function month(v: unknown, field: string): string {
@@ -70,7 +72,7 @@ function personInput(b: any) {
   return {
     name: str(b.name, "Name", { max: 60 }),
     role,
-    shares: int(b.shares, "Anteile", { min: 0 }),
+    shares: int(b.shares, "Anteile", { min: 0, max: 100 }),
     color: str(b.color, "Farbe", { max: 20 }),
     fromMonth,
     toMonth,
@@ -165,7 +167,7 @@ const INTERVALS = [0, 1, 3, 6, 12];
 function getItems(): Item[] {
   const items = db
     .prepare(
-      "SELECT id, category_id AS categoryId, description, note, interval, start_month AS startMonth, end_month AS endMonth, source, in_rent AS inRent FROM items ORDER BY start_month, id",
+      "SELECT id, category_id AS categoryId, description, note, interval, start_month AS startMonth, end_month AS endMonth, in_rent AS inRent FROM items ORDER BY start_month, id",
     )
     .all() as unknown as Item[];
   for (const i of items) i.inRent = Boolean(i.inRent);
@@ -182,19 +184,35 @@ function itemInput(b: any) {
   const startMonth = month(b.startMonth, "Erste Fälligkeit");
   const endMonth = b.endMonth ? month(b.endMonth, "Ende") : null;
   if (endMonth && endMonth < startMonth) throw new HttpError(400, "Das Ende liegt vor der ersten Fälligkeit");
-  const source = b.source === "ostrom" ? "ostrom" : null;
-  if (source && !ostromConfig()) throw new HttpError(400, "Ostrom ist nicht eingerichtet");
+  const categoryId = int(b.categoryId, "Kategorie");
+  if (!db.prepare("SELECT id FROM categories WHERE id = ?").get(categoryId)) throw new HttpError(400, "Kategorie nicht gefunden");
   return {
-    source,
     inRent: b.inRent === true ? 1 : 0,
-    categoryId: int(b.categoryId, "Kategorie"),
+    categoryId,
     description: str(b.description, "Beschreibung", { required: false }),
     note: str(b.note, "Notiz", { required: false, max: 1000 }),
-    interval: source ? 1 : (b.interval as number),
+    interval: b.interval as number,
     startMonth,
-    endMonth: b.interval === 0 && !source ? null : endMonth,
+    endMonth: b.interval === 0 ? null : endMonth,
   };
 }
+
+/** Speichert einen Betrag ab einem Monat; ein vorhandener Betrag desselben Monats wird ersetzt. */
+function setAmount(itemId: number, item: { startMonth: string; endMonth: string | null }, b: any) {
+  const validFrom = month(b?.validFrom, "Gültig ab");
+  const amount = int(b?.amount, "Betrag");
+  // Außerhalb der Laufzeit hätte der Betrag keine Wirkung – lieber ablehnen als still ignorieren
+  if (validFrom < item.startMonth) throw new HttpError(400, "„Gültig ab“ liegt vor der ersten Fälligkeit des Postens");
+  if (item.endMonth && validFrom > item.endMonth) throw new HttpError(400, "„Gültig ab“ liegt nach dem Ende des Postens");
+  db.prepare(
+    "INSERT INTO item_amounts (item_id, valid_from, amount) VALUES (?, ?, ?) ON CONFLICT (item_id, valid_from) DO UPDATE SET amount = excluded.amount",
+  ).run(itemId, validFrom, amount);
+}
+const getItem = (itemId: number) => {
+  const row = db.prepare("SELECT start_month AS startMonth, end_month AS endMonth FROM items WHERE id = ?").get(itemId);
+  if (!row) throw new HttpError(404, "Posten nicht gefunden");
+  return row as { startMonth: string; endMonth: string | null };
+};
 
 function inTransaction<T>(fn: () => T): T {
   db.exec("BEGIN");
@@ -213,17 +231,14 @@ app.post(
   "/api/items",
   route((req) => {
     const i = itemInput(req.body);
-    // Bei automatischen Posten startet der Betrag bei 0 und wird beim Abgleich gefüllt
-    const amount = i.source ? 0 : int(req.body.amount, "Betrag");
-    const created = inTransaction(() => {
+    const amount = int(req.body.amount, "Betrag");
+    return inTransaction(() => {
       const r = db
-        .prepare("INSERT INTO items (category_id, description, note, interval, start_month, end_month, source, in_rent) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(i.categoryId, i.description, i.note, i.interval, i.startMonth, i.endMonth, i.source, i.inRent);
+        .prepare("INSERT INTO items (category_id, description, note, interval, start_month, end_month, in_rent) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .run(i.categoryId, i.description, i.note, i.interval, i.startMonth, i.endMonth, i.inRent);
       db.prepare("INSERT INTO item_amounts (item_id, valid_from, amount) VALUES (?, ?, ?)").run(r.lastInsertRowid, i.startMonth, amount);
       return { id: Number(r.lastInsertRowid) };
     });
-    if (i.source) void syncOstrom();
-    return created;
   }),
 );
 app.put(
@@ -234,21 +249,17 @@ app.put(
     inTransaction(() => {
       changed(
         db
-          .prepare("UPDATE items SET category_id = ?, description = ?, note = ?, interval = ?, start_month = ?, end_month = ?, source = ?, in_rent = ? WHERE id = ?")
-          .run(i.categoryId, i.description, i.note, i.interval, i.startMonth, i.endMonth, i.source, i.inRent, itemId),
+          .prepare("UPDATE items SET category_id = ?, description = ?, note = ?, interval = ?, start_month = ?, end_month = ?, in_rent = ? WHERE id = ?")
+          .run(i.categoryId, i.description, i.note, i.interval, i.startMonth, i.endMonth, i.inRent, itemId),
       );
-      // Die Betragsliste beginnt immer genau mit der ersten Fälligkeit:
-      // Es bleibt der Betrag, der zu diesem Monat gilt (sonst der früheste); ältere Einträge entfallen.
-      const base = (db
-        .prepare("SELECT id FROM item_amounts WHERE item_id = ? AND valid_from <= ? ORDER BY valid_from DESC LIMIT 1")
-        .get(itemId, i.startMonth) ??
-        db.prepare("SELECT id FROM item_amounts WHERE item_id = ? ORDER BY valid_from LIMIT 1").get(itemId)) as { id: number } | undefined;
-      if (base) {
-        db.prepare("DELETE FROM item_amounts WHERE item_id = ? AND valid_from <= ? AND id <> ?").run(itemId, i.startMonth, base.id);
-        db.prepare("UPDATE item_amounts SET valid_from = ? WHERE id = ?").run(i.startMonth, base.id);
-      }
+      // Für die erste Fälligkeit muss es einen Betrag geben: Beginnt der Posten früher als bisher, rückt der
+      // früheste Betrag mit. Ältere Beträge bleiben erhalten, falls der Beginn nur versehentlich verschoben wurde.
+      const first = db.prepare("SELECT id, valid_from AS validFrom FROM item_amounts WHERE item_id = ? ORDER BY valid_from LIMIT 1").get(itemId) as
+        | { id: number; validFrom: string }
+        | undefined;
+      if (first && first.validFrom > i.startMonth) db.prepare("UPDATE item_amounts SET valid_from = ? WHERE id = ?").run(i.startMonth, first.id);
+      if (req.body.newAmount) setAmount(itemId, i, req.body.newAmount);
     });
-    if (i.source) void syncOstrom();
   }),
 );
 app.delete("/api/items/:id", route((req) => void changed(db.prepare("DELETE FROM items WHERE id = ?").run(id(req)))));
@@ -258,47 +269,21 @@ app.post(
   "/api/items/:id/amounts",
   route((req) => {
     const itemId = id(req);
-    if (!db.prepare("SELECT id FROM items WHERE id = ?").get(itemId)) throw new HttpError(404, "Posten nicht gefunden");
-    const validFrom = month(req.body.validFrom, "Gültig ab");
-    const amount = int(req.body.amount, "Betrag");
-    db.prepare(
-      "INSERT INTO item_amounts (item_id, valid_from, amount) VALUES (?, ?, ?) ON CONFLICT (item_id, valid_from) DO UPDATE SET amount = excluded.amount",
-    ).run(itemId, validFrom, amount);
-  }),
-);
-app.put(
-  "/api/items/:id/amounts/:aid",
-  route((req) => {
-    const validFrom = month(req.body.validFrom, "Gültig ab");
-    const amount = int(req.body.amount, "Betrag");
-    changed(
-      db
-        .prepare("UPDATE item_amounts SET valid_from = ?, amount = ? WHERE id = ? AND item_id = ?")
-        .run(validFrom, amount, Number(req.params.aid), id(req)),
-    );
+    setAmount(itemId, getItem(itemId), req.body);
   }),
 );
 app.delete(
   "/api/items/:id/amounts/:aid",
   route((req) => {
-    const n = db.prepare("SELECT COUNT(*) AS n FROM item_amounts WHERE item_id = ?").get(id(req)) as { n: number };
-    if (n.n <= 1) throw new HttpError(409, "Der letzte Betrag kann nicht gelöscht werden");
-    changed(db.prepare("DELETE FROM item_amounts WHERE id = ? AND item_id = ?").run(Number(req.params.aid), id(req)));
+    const itemId = id(req);
+    const aid = Number(req.params.aid);
+    // Der Betrag zur ersten Fälligkeit muss bleiben, sonst gälte ein späterer Betrag rückwirkend ab Beginn
+    const base = db
+      .prepare("SELECT id FROM item_amounts WHERE item_id = ? AND valid_from <= ? ORDER BY valid_from DESC LIMIT 1")
+      .get(itemId, getItem(itemId).startMonth) as { id: number } | undefined;
+    if (base?.id === aid) throw new HttpError(409, "Der erste Betrag kann nicht gelöscht werden – trage für denselben Monat einen neuen ein");
+    changed(db.prepare("DELETE FROM item_amounts WHERE id = ? AND item_id = ?").run(aid, itemId));
   }),
-);
-
-// ---------- Ostrom ----------
-app.get("/api/ostrom", route(() => ostromStatus()));
-app.post(
-  "/api/ostrom/sync",
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const notice = await syncOstrom(req.query.force === "1");
-      res.json({ ...ostromStatus(), notice });
-    } catch (e) {
-      next(e);
-    }
-  },
 );
 
 // ---------- Auswertung ----------
@@ -328,9 +313,11 @@ app.get(
 app.use("/api", (_req, _res, next) => next(new HttpError(404, "Unbekannter Endpunkt")));
 
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-  const status = err instanceof HttpError ? err.status : String(err?.message).includes("UNIQUE") ? 409 : 500;
+  // Express meldet fehlerhafte Anfragen (kaputtes JSON, zu groß, ungültige URL) mit eigenem Status
+  const clientError = err?.status >= 400 && err?.status < 500;
+  const status = clientError ? err.status : String(err?.message).includes("UNIQUE") ? 409 : 500;
   const message =
-    err instanceof HttpError ? err.message : status === 409 ? "Eintrag existiert bereits" : "Interner Fehler";
+    err instanceof HttpError ? err.message : status === 409 ? "Eintrag existiert bereits" : clientError ? "Ungültige Anfrage" : "Interner Fehler";
   if (status === 500) console.error(err);
   res.status(status).json({ message });
 });
@@ -339,10 +326,23 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.resolve(here, "public");
 if (fs.existsSync(publicDir)) {
+  // Dateinamen unter /assets enthalten einen Hash und ändern sich mit jeder Version
+  app.use("/assets", express.static(path.join(publicDir, "assets"), { index: false, immutable: true, maxAge: "1y" }));
   app.use(express.static(publicDir, { index: false, maxAge: "1h" }));
   app.get("*", (_req, res) => res.sendFile(path.join(publicDir, "index.html")));
 }
 
 const port = Number(process.env.PORT || 8099);
-app.listen(port, () => console.log(`Mietabrechnung läuft auf Port ${port}`));
-startOstromSchedule();
+const server = app.listen(port, () => console.log(`Mietabrechnung läuft auf Port ${port}`));
+
+// Sauber beenden: Ohne eigenen Handler ignoriert Node als erster Prozess im Container SIGTERM.
+// Beim Schließen schreibt SQLite sein WAL in die Datenbankdatei zurück – wichtig für Backups (backup: cold).
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    server.close();
+    server.closeAllConnections();
+    db.close();
+    console.log("Mietabrechnung beendet");
+    process.exit(0);
+  });
+}

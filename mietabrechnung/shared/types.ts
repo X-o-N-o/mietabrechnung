@@ -46,17 +46,9 @@ export interface Item {
   interval: Interval;
   startMonth: string; // erste Fälligkeit
   endMonth: string | null; // letzter berechneter Monat (einschließlich)
-  source: "ostrom" | null; // Beträge werden automatisch abgerufen
   /** In der Miete enthalten: zählt zu den Hauskosten, wird den Mietern aber nicht berechnet */
   inRent: boolean;
   amounts: ItemAmount[]; // aufsteigend nach validFrom
-}
-
-export interface OstromStatus {
-  configured: boolean;
-  lastSync: string | null;
-  lastError: string | null;
-  months: { month: string; kwh: number; amount: number; energyAmount: number; feesAmount: number }[];
 }
 
 /** Auf einen Monat entfallender Anteil eines Postens */
@@ -122,8 +114,6 @@ export interface QuarterReport {
   to: string; // letzter Monat
   /** abgeschlossen, laufend oder noch in der Zukunft (= reine Prognose) */
   status: "past" | "current" | "future";
-  /** Anzahl der Monate des Quartals, in denen Nebenkosten anfallen (z. B. 1, wenn die Posten erst im Dezember starten) */
-  costMonths: number;
   rentTotal: number;
   costTotal: number;
   persons: Record<number, PersonAmounts>;

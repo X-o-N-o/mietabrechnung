@@ -1,6 +1,7 @@
 import * as RDialog from "@radix-ui/react-dialog";
 import { ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
-import { Component, forwardRef, useState, type ButtonHTMLAttributes, type ErrorInfo, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { Component, forwardRef, useId, useState, type ButtonHTMLAttributes, type ErrorInfo, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { LoadError, queryClient } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { MONTHS_SHORT, addMonths, monthLabel } from "@/lib/format";
 
@@ -90,13 +91,21 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   ),
 );
 
-export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
+/**
+ * Beschriftetes Formularfeld. `group` für mehrere Bedienelemente (Schaltflächen, Monat + Jahr):
+ * Ein <label> würde einen Klick auf die Beschriftung an das erste Element weiterreichen und es auslösen.
+ */
+export function Field({ label, hint, children, className, group }: { label: string; hint?: ReactNode; children: ReactNode; className?: string; group?: boolean }) {
+  const labelId = useId();
+  const Tag = group ? "div" : "label";
   return (
-    <label className={cn("block", className)}>
-      <span className="mb-1.5 block text-[13px] font-medium text-muted">{label}</span>
+    <Tag className={cn("block", className)} {...(group && { role: "group", "aria-labelledby": labelId })}>
+      <span id={labelId} className="mb-1.5 block text-[13px] font-medium text-muted">
+        {label}
+      </span>
       {children}
       {hint && <span className="mt-1.5 block text-xs text-subtle">{hint}</span>}
-    </label>
+    </Tag>
   );
 }
 
@@ -192,11 +201,18 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
   }
   render() {
     if (!this.state.error) return this.props.children;
+    const offline = this.state.error instanceof LoadError;
+    const retry = () => {
+      queryClient.resetQueries({ predicate: (q) => q.state.status === "error" });
+      this.setState({ error: null });
+    };
     return (
       <Card className="mx-auto mt-10 max-w-lg p-6">
-        <h2 className="text-lg font-semibold tracking-tight">Hier ist etwas schiefgelaufen</h2>
+        <h2 className="text-lg font-semibold tracking-tight">{offline ? "Daten konnten nicht geladen werden" : "Hier ist etwas schiefgelaufen"}</h2>
         <p className="mt-1 text-sm text-muted">
-          Die Seite konnte nicht angezeigt werden. Deine Daten sind davon nicht betroffen – sie liegen sicher auf dem Server.
+          {offline
+            ? "Der Server antwortet nicht oder meldet einen Fehler. Prüfe, ob das Add-on läuft, und versuche es noch einmal."
+            : "Die Seite konnte nicht angezeigt werden. Deine Daten sind davon nicht betroffen – sie liegen sicher auf dem Server."}
         </p>
         <pre className="mt-4 max-h-32 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-bg p-3 text-xs text-subtle">
           {this.state.error.message}
@@ -205,7 +221,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
           <Button variant="primary" onClick={() => window.location.reload()}>
             Neu laden
           </Button>
-          <Button onClick={() => this.setState({ error: null })}>Nochmal versuchen</Button>
+          <Button onClick={retry}>Nochmal versuchen</Button>
         </div>
       </Card>
     );
@@ -352,7 +368,7 @@ export function Avatar({ name, color, size = "md" }: { name: string; color: stri
         size === "md" && "h-8 w-8 text-xs",
         size === "lg" && "h-10 w-10 text-sm",
       )}
-      style={{ backgroundColor: `${color}22`, color, boxShadow: `inset 0 0 0 1px ${color}40` }}
+      style={{ backgroundColor: `${color}22`, color: `color-mix(in srgb, ${color} var(--avatar-mix), black)`, boxShadow: `inset 0 0 0 1px ${color}40` }}
     >
       {name.slice(0, 1).toUpperCase()}
     </span>
@@ -394,10 +410,11 @@ export function Delta({ value, invert = true }: { value: number | null; invert?:
   );
 }
 
-export const PRESET_COLORS = [
-  "#38bdf8", "#a78bfa", "#f59e0b", "#f472b6", "#34d399", "#fb923c",
-  "#facc15", "#2dd4bf", "#60a5fa", "#f87171", "#94a3b8", "#c084fc",
-];
+const COLOR_NAMES: Record<string, string> = {
+  "#38bdf8": "Hellblau", "#a78bfa": "Violett", "#f59e0b": "Bernstein", "#f472b6": "Rosa", "#34d399": "Grün", "#fb923c": "Orange",
+  "#facc15": "Gelb", "#2dd4bf": "Türkis", "#60a5fa": "Blau", "#f87171": "Rot", "#94a3b8": "Grau", "#c084fc": "Lila",
+};
+export const PRESET_COLORS = Object.keys(COLOR_NAMES);
 
 export function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
   return (
@@ -406,7 +423,8 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (c: 
         <button
           key={c}
           type="button"
-          aria-label={`Farbe ${c}`}
+          aria-label={COLOR_NAMES[c]}
+          aria-pressed={value === c}
           onClick={() => onChange(c)}
           className={cn(
             "h-7 w-7 rounded-full transition-transform hover:scale-110",

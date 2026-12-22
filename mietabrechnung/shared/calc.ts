@@ -17,14 +17,14 @@ export function splitCents(total: number, weights: number[], offset = 0): number
   const base = exact.map(Math.floor);
   let rest = abs - base.reduce((a, b) => a + b, 0);
 
-  const order = weights
-    .map((_, i) => i)
-    .filter((i) => weights[i] > 0)
-    .sort((a, b) => {
-      const diff = exact[b] - base[b] - (exact[a] - base[a]);
-      if (Math.abs(diff) > 1e-9) return diff;
-      return ((a - offset) % n + n) % n - (((b - offset) % n + n) % n);
-    });
+  // Rotiert nur über Positionen mit Gewicht – sonst bekäme bei abwesenden Personen immer dieselbe den Extra-Cent
+  const present = weights.map((_, i) => i).filter((i) => weights[i] > 0);
+  const m = present.length;
+  const rank = new Map(present.map((i, k) => [i, (((k - offset) % m) + m) % m]));
+  const order = [...present].sort((a, b) => {
+    const diff = exact[b] - base[b] - (exact[a] - base[a]);
+    return Math.abs(diff) > 1e-9 ? diff : rank.get(a)! - rank.get(b)!;
+  });
 
   for (let k = 0; rest > 0; k = (k + 1) % order.length, rest--) base[order[k]]++;
   return base.map((v) => v * sign || 0);
@@ -97,10 +97,32 @@ export function expandItems(items: Item[], from: string, to: string): Charge[] {
   return out;
 }
 
-/** Durchschnittlicher Monatsbetrag eines Postens zum angegebenen Monat. */
-export function monthlyAmount(item: Item, month: string): number {
-  if (item.interval === 0) return 0;
-  return Math.round(amountAt(item, month) / item.interval);
+/** Erste Fälligkeit ab dem angegebenen Monat – erst dann wirkt ein ab `month` gültiger Betrag. */
+export function nextDue(item: Pick<Item, "interval" | "startMonth">, month: string): string {
+  const start = monthIndex(item.startMonth);
+  if (item.interval === 0) return item.startMonth;
+  return monthFromIndex(start + Math.max(0, Math.ceil((monthIndex(month) - start) / item.interval)) * item.interval);
+}
+
+/** Betrag, mit dem der Posten im angegebenen Monat tatsächlich berechnet wird (Wert zu Beginn der laufenden Periode). */
+export function chargedAmount(item: Item, month: string): number {
+  const start = monthIndex(item.startMonth);
+  const periods = item.interval ? Math.max(0, Math.floor((monthIndex(month) - start) / item.interval)) : 0;
+  return amountAt(item, monthFromIndex(start + periods * item.interval));
+}
+
+/** Nächste Betragsänderung nach dem angegebenen Monat, mit dem Monat, ab dem sie berechnet wird. */
+export function nextChange(item: Item, month: string): { month: string; amount: number } | null {
+  if (item.interval === 0) return null;
+  const now = chargedAmount(item, month);
+  for (const a of item.amounts) {
+    const due = nextDue(item, a.validFrom);
+    if (due <= month || due <= item.startMonth) continue;
+    if (item.endMonth && due > item.endMonth) return null;
+    const amount = amountAt(item, due);
+    if (amount !== now) return { month: due, amount };
+  }
+  return null;
 }
 
 /** Wohnt die Person in diesem Monat im Haus? (Ein- und Auszugsmonat zählen voll mit.) */
@@ -215,7 +237,8 @@ export function transferWindow(month: string, tenants: Person[]): { from: string
   let from = `${month.slice(0, 4)}-01`;
   if (tenants.length && tenants.every((t) => t.fromMonth)) {
     const moveIn = quarterOf(tenants.map((t) => t.fromMonth!).sort()[0]).from;
-    if (moveIn > from) from = moveIn;
+    // nur im Einzugsjahr selbst – für frühere Jahre bliebe sonst der gewählte Monat unsichtbar
+    if (moveIn > from && moveIn.slice(0, 4) === month.slice(0, 4)) from = moveIn;
   }
   return { from, to: monthFromIndex(monthIndex(from) + 11) };
 }
@@ -235,13 +258,12 @@ export function buildQuarters(report: Report, now: string): QuarterReport[] {
       const status = to < now ? "past" : from > now ? "future" : "current";
       const persons: Record<number, PersonAmounts> = {};
       for (const p of report.persons) persons[p.id] = emptyAmounts();
-      entry = { q: { key, year, quarter, from, to, status, costMonths: 0, rentTotal: 0, costTotal: 0, persons }, months: 0 };
+      entry = { q: { key, year, quarter, from, to, status, rentTotal: 0, costTotal: 0, persons }, months: 0 };
       byKey.set(key, entry);
     }
     entry.months++;
     entry.q.rentTotal += m.rentTotal;
     entry.q.costTotal += m.costTotal;
-    if (m.costTotal !== 0) entry.q.costMonths++;
     for (const p of report.persons) {
       const a = entry.q.persons[p.id];
       a.rent += m.persons[p.id].rent;

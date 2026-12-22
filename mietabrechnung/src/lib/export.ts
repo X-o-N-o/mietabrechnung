@@ -1,5 +1,6 @@
 import type { QuarterReport, Report } from "@shared/types.ts";
 import { buildQuarters } from "@shared/calc.ts";
+import { csvCell, pdfText } from "@shared/text.ts";
 import { currentMonth, formatEuro, monthLabel, quarterRange } from "./format";
 
 // PDF-Standardschriften kennen kein schmales Leerzeichen
@@ -22,8 +23,8 @@ function download(blob: Blob, filename: string) {
 // ---------- CSV ----------
 export function exportCsv(report: Report, year: number) {
   const num = (c: number) => (c / 100).toFixed(2).replace(".", ",");
-  const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
   const persons = report.persons;
+  const tenants = persons.filter((p) => p.role === "tenant");
   const rows: string[][] = [];
 
   rows.push([`Endabrechnung ${year}`]);
@@ -31,12 +32,16 @@ export function exportCsv(report: Report, year: number) {
   rows.push(["Kategorie", "Haus gesamt", ...persons.map((p) => p.name)]);
   for (const c of report.categories.filter((c) => c.total !== 0)) rows.push([c.name, num(c.total), ...persons.map((p) => num(c.perPerson[p.id] ?? 0))]);
   rows.push(["Summe Nebenkosten", num(report.totals.costs), ...persons.map((p) => num(report.totals.perPerson[p.id].costs))]);
-  rows.push(["Miete", num(report.totals.rent), ...persons.map((p) => num(report.totals.perPerson[p.id].rent))]);
-  rows.push(["Gesamt", num(report.totals.costs + report.totals.rent), ...persons.map((p) => num(report.totals.perPerson[p.id].total))]);
+  rows.push(["Miete", num(report.totals.rent), ...persons.map((p) => (p.role === "tenant" ? num(report.totals.perPerson[p.id].rent) : ""))]);
+  rows.push([
+    "Von den Mietern zu zahlen",
+    num(tenants.reduce((s, t) => s + report.totals.perPerson[t.id].total, 0)),
+    ...persons.map((p) => (p.role === "tenant" ? num(report.totals.perPerson[p.id].total) : "")),
+  ]);
   rows.push([]);
-  rows.push(["Monat", "Miete gesamt", "Nebenkosten gesamt", ...persons.map((p) => `${p.name} gesamt`)]);
+  rows.push(["Monat", "Miete gesamt", "Nebenkosten gesamt", ...persons.map((p) => (p.role === "tenant" ? `${p.name} zu zahlen` : `${p.name} Anteil alle Hauskosten`))]);
   for (const m of report.months)
-    rows.push([monthLabel(m.month), num(m.rentTotal), num(m.costTotal), ...persons.map((p) => num(m.persons[p.id].total))]);
+    rows.push([monthLabel(m.month), num(m.rentTotal), num(m.costTotal), ...persons.map((p) => num(p.role === "tenant" ? m.persons[p.id].total : m.persons[p.id].costs + m.persons[p.id].included))]);
 
   if (report.totals.included !== 0) {
     rows.push([]);
@@ -51,7 +56,6 @@ export function exportCsv(report: Report, year: number) {
     ]);
   }
 
-  const tenants = persons.filter((p) => p.role === "tenant");
   const quarters = buildQuarters(report, currentMonth());
   if (quarters.length && tenants.length) {
     rows.push([]);
@@ -60,12 +64,18 @@ export function exportCsv(report: Report, year: number) {
       rows.push([`Q${qr.quarter} ${year} (${quarterRange(qr)})`, QUARTER_STATUS[qr.status], num(qr.costTotal), ...tenants.map((p) => num(qr.persons[p.id].costs))]);
   }
 
-  const csv = "﻿" + rows.map((r) => r.map((v) => (/^-?\d+,\d{2}$/.test(v) ? v : q(v))).join(";")).join("\r\n");
+  const csv = "﻿" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n");
   download(new Blob([csv], { type: "text/csv;charset=utf-8" }), `Endabrechnung_${year}.csv`);
 }
 
 // ---------- PDF ----------
-export async function exportPdf(report: Report, year: number) {
+export async function exportPdf(source: Report, year: number) {
+  // Namen auf den Zeichenvorrat der PDF-Schrift bringen
+  const report: Report = {
+    ...source,
+    persons: source.persons.map((p) => ({ ...p, name: pdfText(p.name) })),
+    categories: source.categories.map((c) => ({ ...c, name: pdfText(c.name) })),
+  };
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const persons = report.persons;
@@ -119,7 +129,11 @@ export async function exportPdf(report: Report, year: number) {
     foot: [
       ["Summe Nebenkosten", eur(report.totals.costs), ...persons.map((p) => eur(report.totals.perPerson[p.id].costs))],
       ["Miete", eur(report.totals.rent), ...persons.map((p) => (p.role === "tenant" ? eur(report.totals.perPerson[p.id].rent) : "–"))],
-      ["Gesamt", eur(report.totals.costs + report.totals.rent), ...persons.map((p) => eur(report.totals.perPerson[p.id].total))],
+      [
+        "Von den Mietern zu zahlen",
+        eur(tenants.reduce((s, t) => s + report.totals.perPerson[t.id].total, 0)),
+        ...persons.map((p) => (p.role === "tenant" ? eur(report.totals.perPerson[p.id].total) : "–")),
+      ],
     ],
     columnStyles: numCols,
     didParseCell: (d) => {
@@ -232,6 +246,7 @@ export async function exportPdf(report: Report, year: number) {
       autoTable(doc, {
         ...tableStyle,
         startY: lastY() + 8,
+        pageBreak: "avoid",
         head: [["Nebenkosten-Abschlag je Quartal", "Stand", "Haus gesamt", `Anteil ${t.name}`]],
         body: quarters.map((qr) => [`Q${qr.quarter} ${year} (${quarterRange(qr)})`, QUARTER_STATUS[qr.status], eur(qr.costTotal), eur(qr.persons[t.id].costs)]),
         foot: [["Summe", "", eur(report.totals.costs), eur(a.costs)]],

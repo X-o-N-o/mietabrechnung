@@ -8,13 +8,15 @@
   --raised: 241 243 246;
   --line: 226 229 234;
   --fg: 17 20 27;
-  --muted: 92 99 112;
-  --subtle: 140 146 158;
-  --accent: 5 150 105;
+  --muted: 82 89 102;
+  --subtle: 104 110 123;
+  --accent: 4 120 87;
   --accent-fg: 255 255 255;
   --danger: 220 38 38;
   --warn: 180 83 9;
   /* Diagramm-Serien: mit dem dataviz-Validator gegen die jeweilige Fläche geprüft */
+  /* Personenfarben sind für dunkle Flächen gewählt; als Schrift auf hellem Grund abdunkeln */
+  --avatar-mix: 50%;
   --chart-in-rent: #257de0;
   --chart-on-top: #059669;
   color-scheme: light;
@@ -26,12 +28,13 @@
   --raised: 24 28 37;
   --line: 36 41 53;
   --fg: 236 238 243;
-  --muted: 150 157 172;
-  --subtle: 98 106 122;
+  --muted: 158 165 180;
+  --subtle: 126 134 150;
   --accent: 52 211 153;
   --accent-fg: 3 28 20;
   --danger: 248 113 113;
   --warn: 251 191 36;
+  --avatar-mix: 100%;
   --chart-in-rent: #338ced;
   --chart-on-top: #00a888;
   color-scheme: dark;
@@ -59,6 +62,17 @@
   .tnum {
     font-variant-numeric: tabular-nums;
   }
+  /* Aktionen einer Listenzeile: nur mit Maus erst beim Überfahren, auf Touch-Geräten immer sichtbar */
+  @media (hover: hover) and (min-width: 640px) {
+    .row-actions {
+      opacity: 0;
+      transition: opacity 150ms;
+    }
+    .group:hover .row-actions,
+    .row-actions:focus-within {
+      opacity: 1;
+    }
+  }
   .pb-safe {
     padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
   }
@@ -70,7 +84,7 @@
   }
 }
 
-/* Recharts: Fokus-Rahmen ausblenden */
-.recharts-wrapper *:focus {
+/* Recharts: Fokus-Rahmen nur bei Mausbedienung ausblenden */
+.recharts-wrapper *:focus:not(:focus-visible) {
   outline: none;
 }

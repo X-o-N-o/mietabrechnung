@@ -12,19 +12,20 @@ export default function SettlementPage() {
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [busy, setBusy] = useState(false);
   const { data: years = [] } = useYears();
-  const { data: report } = useReport(`${year}-01`, `${year}-12`);
+  const { data: report, isPlaceholderData } = useReport(`${year}-01`, `${year}-12`);
 
   const header = (
     <PageHeader title="Endabrechnung" subtitle={`Jahresabrechnung ${year} für alle Personen`}>
       <YearPicker value={year} onChange={setYear} years={years} />
       {report && (
         <>
-          <Button onClick={() => exportCsv(report, year)}>
+          {/* Beim Jahreswechsel zeigt die Seite kurz noch das alte Jahr – so lange nicht exportieren */}
+          <Button disabled={isPlaceholderData} onClick={() => exportCsv(report, year)}>
             <FileSpreadsheet className="h-4 w-4" /> CSV
           </Button>
           <Button
             variant="primary"
-            disabled={busy}
+            disabled={busy || isPlaceholderData}
             onClick={async () => {
               setBusy(true);
               try {
@@ -130,11 +131,10 @@ export default function SettlementPage() {
                     values={persons.map((p) => (p.role === "tenant" ? report.totals.perPerson[p.id].rent : null))}
                   />
                   <SumRow
-                    label="Gesamt"
+                    label="Von den Mietern zu zahlen"
                     strong
-                    house={report.totals.costs + report.totals.rent}
-                    values={persons.map((p) => report.totals.perPerson[p.id].total)}
-                    owners={persons.map((p) => p.role === "owner")}
+                    house={tenants.reduce((s, t) => s + report.totals.perPerson[t.id].total, 0)}
+                    values={persons.map((p) => (p.role === "tenant" ? report.totals.perPerson[p.id].total : null))}
                   />
                 </tbody>
                 {report.totals.included !== 0 && (
@@ -261,20 +261,18 @@ function SumRow({
   house,
   values,
   strong,
-  owners,
 }: {
   label: string;
   house: number;
   values: (number | null)[];
   strong?: boolean;
-  owners?: boolean[];
 }) {
   return (
     <tr className={cn(strong ? "border-t-2 border-line font-semibold" : "border-t border-line font-medium")}>
       <td className="py-2.5">{label}</td>
       <td className="py-2.5 text-right tnum">{formatEuro(house)}</td>
       {values.map((v, i) => (
-        <td key={i} className={cn("py-2.5 text-right tnum", owners?.[i] && "text-muted font-normal")}>
+        <td key={i} className="py-2.5 text-right tnum">
           {v === null ? <span className="text-subtle">–</span> : formatEuro(v)}
         </td>
       ))}

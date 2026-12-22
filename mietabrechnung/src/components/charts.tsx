@@ -1,6 +1,7 @@
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { Report } from "@shared/types.ts";
 import { formatEuro, formatEuroShort, monthLabel, monthShort } from "@/lib/format";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { Dot } from "./ui";
@@ -87,18 +88,33 @@ export function MonthlyCostsChart({ report, height = 260 }: { report: Report; he
   );
 }
 
+/**
+ * Ein Ring kann nur positive Beträge zeigen. Kategorien mit Guthaben stehen deshalb nur in der Legende;
+ * die Prozente beziehen sich auf die Kosten im Ring, die Summe in der Mitte rechnet Guthaben ein.
+ */
+function ringData<T extends { total: number }>(categories: T[]) {
+  const data = categories.filter((c) => c.total !== 0).sort((a, b) => b.total - a.total);
+  const ring = data.filter((c) => c.total > 0);
+  const gross = ring.reduce((s, c) => s + c.total, 0);
+  return {
+    data,
+    ring,
+    total: data.reduce((s, c) => s + c.total, 0),
+    share: (v: number) => (v > 0 ? `${Math.round((v / gross) * 100)} %` : "Guthaben"),
+  };
+}
+
 /** Ringdiagramm der Nebenkosten nach Kategorie, mit Legende. */
 export function CategoryDonut({ report }: { report: Report }) {
-  const data = report.categories.filter((c) => c.total !== 0).sort((a, b) => b.total - a.total);
-  const total = data.reduce((s, c) => s + c.total, 0);
+  const { data, ring, total, share } = ringData(report.categories);
 
   return (
-    <div className="flex flex-col items-center gap-6 sm:flex-row">
+    <div className="flex flex-wrap items-center justify-center gap-6">
       <div className="relative h-48 w-48 shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
-            <Pie data={data} dataKey="total" nameKey="name" innerRadius="68%" outerRadius="100%" paddingAngle={2} stroke="none">
-              {data.map((c) => (
+            <Pie data={ring} dataKey="total" nameKey="name" innerRadius="68%" outerRadius="100%" paddingAngle={ring.length > 1 ? 2 : 0} stroke="none">
+              {ring.map((c) => (
                 <Cell key={c.id} fill={c.color} />
               ))}
             </Pie>
@@ -119,13 +135,13 @@ export function CategoryDonut({ report }: { report: Report }) {
           <span className="text-lg font-semibold tnum">{formatEuroShort(total)}</span>
         </div>
       </div>
-      <ul className="w-full space-y-2.5">
+      <ul className="min-w-[min(100%,18rem)] flex-1 space-y-2.5">
         {data.map((c) => (
-          <li key={c.id} className="flex items-center gap-3 text-sm">
+          <li key={c.id} className="flex items-center gap-3 text-sm" title={c.name}>
             <Dot color={c.color} />
-            <span className="flex-1 truncate text-muted">{c.name}</span>
-            <span className="tnum text-subtle">{total ? Math.round((c.total / total) * 100) : 0} %</span>
-            <span className="w-24 text-right font-medium tnum">{formatEuro(c.total)}</span>
+            <span className="min-w-0 flex-1 truncate text-muted">{c.name}</span>
+            <span className="shrink-0 tnum text-subtle">{share(c.total)}</span>
+            <span className="shrink-0 whitespace-nowrap text-right font-medium tnum sm:min-w-[5rem]">{formatEuro(c.total)}</span>
           </li>
         ))}
       </ul>
@@ -211,14 +227,32 @@ export interface CategorySlice {
   items: { id: number; label: string; amount: number; inRent: boolean }[];
 }
 
-/** Kosten eines Monats nach Kategorie; beim Überfahren (oder Antippen) erscheinen die einzelnen Posten der Kategorie. */
+function SliceItems({ items, className }: { items: CategorySlice["items"]; className?: string }) {
+  return (
+    <ul className={className}>
+      {items.map((i) => (
+        <li key={i.id} className="flex items-baseline justify-between gap-4 py-0.5">
+          <span className="min-w-0 text-muted">
+            <span className="line-clamp-2">{i.label}</span>
+            {i.inRent && <span className="block whitespace-nowrap text-xs text-subtle">in Miete enthalten</span>}
+          </span>
+          <span className="shrink-0 tnum">{formatEuro(i.amount)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Kosten eines Monats nach Kategorie. Die einzelnen Posten erscheinen beim Überfahren (oder Antippen) des Rings
+ * und beim Aufklappen einer Legendenzeile – letzteres geht auch per Tastatur.
+ */
 export function CategoryPie({ slices }: { slices: CategorySlice[] }) {
-  const data = [...slices].sort((a, b) => b.total - a.total);
-  const total = data.reduce((s, c) => s + c.total, 0);
-  const pct = (v: number) => (total ? Math.round((v / total) * 100) : 0);
+  const { data, ring, total, share } = ringData(slices);
   // Eigene Detailfläche statt Recharts-Tooltip: Der Ring ist schmaler als die Postenliste, ein Tooltip liefe aus der Karte.
   const [activeId, setActiveId] = useState<number | null>(null);
   const active = data.find((c) => c.id === activeId) ?? null;
+  const [openId, setOpenId] = useState<number | null>(null);
 
   return (
     <div className="relative flex flex-col items-center gap-5">
@@ -226,21 +260,21 @@ export function CategoryPie({ slices }: { slices: CategorySlice[] }) {
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
-              data={data}
+              data={ring}
               dataKey="total"
               nameKey="name"
               innerRadius="62%"
               outerRadius="100%"
-              paddingAngle={2}
+              paddingAngle={ring.length > 1 ? 2 : 0}
               stroke="none"
               startAngle={90}
               endAngle={-270}
               isAnimationActive={false}
-              onMouseEnter={(_, i) => setActiveId(data[i]?.id ?? null)}
+              onMouseEnter={(_, i) => setActiveId(ring[i]?.id ?? null)}
               onMouseLeave={() => setActiveId(null)}
-              onClick={(_, i) => setActiveId((id) => (id === data[i]?.id ? null : (data[i]?.id ?? null)))}
+              onClick={(_, i) => setActiveId((id) => (id === ring[i]?.id ? null : (ring[i]?.id ?? null)))}
             >
-              {data.map((c) => (
+              {ring.map((c) => (
                 <Cell key={c.id} fill={c.color} fillOpacity={active && active.id !== c.id ? 0.3 : 1} className="cursor-pointer outline-none" />
               ))}
             </Pie>
@@ -249,20 +283,29 @@ export function CategoryPie({ slices }: { slices: CategorySlice[] }) {
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <span className="max-w-[6.5rem] truncate text-xs text-subtle">{active ? active.name : "Gesamt"}</span>
           <span className="text-lg font-semibold tnum">{formatEuroShort(active ? active.total : total)}</span>
-          {active && <span className="text-xs text-subtle tnum">{pct(active.total)} %</span>}
+          {active && <span className="text-xs text-subtle tnum">{share(active.total)}</span>}
         </div>
       </div>
-      <ul className="w-full space-y-2">
+      <ul className="w-full space-y-0.5">
         {data.map((c) => (
-          <li
-            key={c.id}
-            className={cn("flex items-center gap-2.5 text-sm transition-opacity", active && active.id !== c.id && "opacity-40")}
-            title={c.name}
-          >
-            <Dot color={c.color} />
-            <span className="min-w-0 flex-1 truncate text-muted">{c.name}</span>
-            <span className="shrink-0 text-xs tnum text-subtle">{pct(c.total)} %</span>
-            <span className="shrink-0 text-right font-medium tnum">{formatEuro(c.total)}</span>
+          <li key={c.id}>
+            <button
+              type="button"
+              aria-expanded={openId === c.id}
+              onClick={() => setOpenId((id) => (id === c.id ? null : c.id))}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1 text-left text-sm transition-opacity hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+                active && active.id !== c.id && "opacity-40",
+              )}
+              title={c.name}
+            >
+              <Dot color={c.color} />
+              <span className="min-w-0 flex-1 truncate text-muted">{c.name}</span>
+              <span className="shrink-0 text-xs tnum text-subtle">{share(c.total)}</span>
+              <span className="shrink-0 text-right font-medium tnum">{formatEuro(c.total)}</span>
+              <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-subtle transition-transform", openId === c.id && "rotate-180")} />
+            </button>
+            {openId === c.id && <SliceItems items={c.items} className="mb-1.5 ml-[1.15rem] mr-1.5 border-l border-line pl-3 text-[13px]" />}
           </li>
         ))}
       </ul>
@@ -278,17 +321,7 @@ export function CategoryPie({ slices }: { slices: CategorySlice[] }) {
             </span>
             <span className="shrink-0 tnum">{formatEuro(active.total)}</span>
           </div>
-          <ul className="border-t border-line pt-1.5">
-            {active.items.map((i) => (
-              <li key={i.id} className="flex items-baseline justify-between gap-4 py-0.5">
-                <span className="min-w-0 text-muted">
-                  <span className="line-clamp-2">{i.label}</span>
-                  {i.inRent && <span className="block whitespace-nowrap text-xs text-subtle">in Miete enthalten</span>}
-                </span>
-                <span className="shrink-0 tnum">{formatEuro(i.amount)}</span>
-              </li>
-            ))}
-          </ul>
+          <SliceItems items={active.items} className="border-t border-line pt-1.5" />
         </div>
       )}
     </div>

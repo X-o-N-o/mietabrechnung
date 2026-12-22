@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { BarChart3 } from "lucide-react";
 import { useCategories, useReport, useYears } from "@/lib/api";
-import { formatEuro, percentChange } from "@/lib/format";
+import { formatEuro, monthName, percentChange } from "@/lib/format";
 import { Avatar, Card, CardHeader, Delta, Dot, Empty, PageHeader, Stat, YearPicker } from "@/components/ui";
 import { CategoryDonut, MonthlyCostsChart } from "@/components/charts";
 
@@ -35,7 +35,7 @@ export default function StatsPage() {
   return (
     <>
       {header}
-      {total === 0 && prevTotal === 0 ? (
+      {[report, prevReport].every((r) => r.totals.costs === 0 && r.totals.included === 0 && r.totals.rent === 0) ? (
         <Card>
           <Empty icon={<BarChart3 className="h-5 w-5" />} title={`Keine Daten für ${year}`} text="Sobald Nebenkosten erfasst sind, erscheinen hier die Auswertungen." />
         </Card>
@@ -47,7 +47,13 @@ export default function StatsPage() {
               value={formatEuro(total)}
               hint={
                 <>
-                  <Delta value={percentChange(total, prevTotal)} /> zu {year - 1}
+                  {prevTotal !== 0 ? (
+                    <>
+                      <Delta value={percentChange(total, prevTotal)} /> zu {year - 1}
+                    </>
+                  ) : (
+                    "umlagefähig"
+                  )}
                   {report.totals.included !== 0 && <> · dazu {formatEuro(report.totals.included)} in der Miete enthalten</>}
                 </>
               }
@@ -55,13 +61,13 @@ export default function StatsPage() {
             <Stat
               label="Ø pro Monat"
               value={formatEuro(monthsWithCosts ? Math.round(total / monthsWithCosts) : 0)}
-              hint={`über ${monthsWithCosts} Monat${monthsWithCosts === 1 ? "" : "e"} mit Kosten`}
+              hint={`über ${monthsWithCosts} Monat${monthsWithCosts === 1 ? "" : "e"} mit Kosten${monthsWithCosts > 1 ? ` · höchster: ${monthName(peak.month)}` : ""}`}
             />
-            <Stat label={`Vorjahr ${year - 1}`} value={formatEuro(prevTotal)} hint="Nebenkosten gesamt" />
+            <Stat label={`Vorjahr ${year - 1}`} value={formatEuro(prevTotal)} hint={prevTotal !== 0 ? "Nebenkosten gesamt" : "keine Nebenkosten erfasst"} />
             <Stat
               label="Mieteinnahmen"
               value={formatEuro(report.totals.rent)}
-              hint={peak.costTotal ? `Teuerster Monat: ${new Date(`${peak.month}-01`).toLocaleDateString("de-DE", { month: "long" })}` : undefined}
+              hint="alle Mieter zusammen"
             />
           </div>
 
@@ -72,11 +78,11 @@ export default function StatsPage() {
             </div>
           </Card>
 
-          <div className="mt-4 grid gap-4 xl:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
             <Card>
               <CardHeader title="Verteilung nach Kategorie" subtitle={`Anteil an den Nebenkosten ${year}`} />
               <div className="p-5">
-                {report.categories.length ? <CategoryDonut report={report} /> : <p className="py-10 text-center text-sm text-muted">Keine Kosten in {year}</p>}
+                {report.categories.some((c) => c.total !== 0) ? <CategoryDonut report={report} /> : <p className="py-10 text-center text-sm text-muted">Keine umlagefähigen Kosten in {year}</p>}
               </div>
             </Card>
 
@@ -89,7 +95,7 @@ export default function StatsPage() {
                       <th className="py-2 font-medium">Kategorie</th>
                       <th className="py-2 text-right font-medium">{year - 1}</th>
                       <th className="py-2 text-right font-medium">{year}</th>
-                      <th className="py-2 text-right font-medium">Δ</th>
+                      <th className="py-2 pl-3 text-right font-medium">Δ</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
@@ -101,9 +107,9 @@ export default function StatsPage() {
                             <span className="truncate">{c.name}</span>
                           </span>
                         </td>
-                        <td className="py-2.5 text-right text-muted tnum">{formatEuro(c.before)}</td>
-                        <td className="py-2.5 text-right font-medium tnum">{formatEuro(c.now)}</td>
-                        <td className="py-2.5 text-right">
+                        <td className="py-2.5 pl-3 text-right text-muted tnum">{formatEuro(c.before)}</td>
+                        <td className="py-2.5 pl-3 text-right font-medium tnum">{formatEuro(c.now)}</td>
+                        <td className="py-2.5 pl-3 text-right">
                           <Delta value={percentChange(c.now, c.before)} />
                         </td>
                       </tr>
@@ -114,7 +120,7 @@ export default function StatsPage() {
                       <td className="pt-3">Gesamt</td>
                       <td className="pt-3 text-right tnum">{formatEuro(prevTotal)}</td>
                       <td className="pt-3 text-right tnum">{formatEuro(total)}</td>
-                      <td className="pt-3 text-right">
+                      <td className="pt-3 pl-3 text-right">
                         <Delta value={percentChange(total, prevTotal)} />
                       </td>
                     </tr>

@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { Moon, Pencil, Plus, RefreshCw, Sun, Trash2, Zap } from "lucide-react";
+import { Moon, Pencil, Plus, Sun, Trash2 } from "lucide-react";
 import type { Category, Person, Role } from "@shared/types.ts";
-import { api, useApiMutation, useCategories, useOstrom, usePersons } from "@/lib/api";
+import { api, useApiMutation, useCategories, usePersons } from "@/lib/api";
 import { activeShares, isActive } from "@shared/calc.ts";
-import { currentMonth, formatEuro, monthLabel } from "@/lib/format";
+import { currentMonth, monthLabel } from "@/lib/format";
 import { useTheme } from "@/components/layout";
 import { Avatar, Badge, Button, Card, CardHeader, ColorPicker, ConfirmButton, Dialog, Dot, Field, Input, MonthInput, PRESET_COLORS, PageHeader, Select } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -24,7 +23,7 @@ export default function SettingsPage() {
     <>
       <PageHeader title="Einstellungen" subtitle="Personen, Anteile und Kategorien" />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader
             title="Personen"
@@ -53,7 +52,7 @@ export default function SettingsPage() {
                     {p.toMonth ? ` · bis ${monthLabel(p.toMonth)}` : ""}
                   </p>
                 </div>
-                <div className="flex sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                <div className="row-actions flex">
                   <Button variant="ghost" size="icon" aria-label="Bearbeiten" onClick={() => setPersonDialog({ open: true, person: p })}>
                     <Pencil className="h-4 w-4" />
                   </Button>
@@ -89,7 +88,7 @@ export default function SettingsPage() {
               <li key={c.id} className="group flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-raised/50">
                 <Dot color={c.color} />
                 <span className="flex-1 truncate text-sm">{c.name}</span>
-                <div className="flex sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                <div className="row-actions flex">
                   <Button variant="ghost" size="icon" aria-label="Bearbeiten" onClick={() => setCatDialog({ open: true, category: c })}>
                     <Pencil className="h-4 w-4" />
                   </Button>
@@ -109,8 +108,6 @@ export default function SettingsPage() {
           </ul>
         </Card>
 
-        <OstromCard />
-
         <Card className="p-5 lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -124,6 +121,7 @@ export default function SettingsPage() {
               ].map(({ v, label, icon: Icon }) => (
                 <button
                   key={label}
+                  aria-pressed={dark === v}
                   onClick={() => setDark(v)}
                   className={cn(
                     "flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-medium transition-colors",
@@ -162,9 +160,10 @@ function PersonDialog({ open, onOpenChange, person }: { open: boolean; onOpenCha
       );
   }, [open, person]);
 
-  const shares = Number(form.shares);
+  // Leeres Feld ist kein „0 Anteile“ – sonst zahlte die Person unbemerkt nichts mehr
+  const shares = /^\d{1,3}$/.test(form.shares.trim()) ? Number(form.shares) : null;
   const endBeforeStart = Boolean(form.fromMonth && form.toMonth && form.toMonth < form.fromMonth);
-  const valid = form.name.trim() && Number.isInteger(shares) && shares >= 0 && !endBeforeStart;
+  const valid = form.name.trim() && shares !== null && shares <= 100 && !endBeforeStart;
   const save = useApiMutation(
     (body: object) => (person ? api("PUT", `persons/${person.id}`, body) : api("POST", "persons", body)),
     person ? "Person gespeichert" : "Person angelegt",
@@ -189,22 +188,34 @@ function PersonDialog({ open, onOpenChange, person }: { open: boolean; onOpenCha
               <option value="owner">Besitzer</option>
             </Select>
           </Field>
-          <Field label="Anteile" hint="Standard: 1">
-            <Input type="number" min={0} step={1} value={form.shares} onChange={(e) => setForm((f) => ({ ...f, shares: e.target.value }))} />
+          <Field
+            label="Anteile"
+            hint={
+              shares === null || shares > 100 ? (
+                <span className="text-danger">ganze Zahl von 0 bis 100</span>
+              ) : shares === 0 ? (
+                <span className="text-warn">0 = trägt keine Nebenkosten</span>
+              ) : (
+                "Standard: 1"
+              )
+            }
+          >
+            <Input inputMode="numeric" value={form.shares} onChange={(e) => setForm((f) => ({ ...f, shares: e.target.value }))} />
           </Field>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Im Haus ab (optional)" hint="Einzugsmonat – davor keine Kosten">
+          <Field group label="Im Haus ab (optional)" hint="Einzugsmonat – davor keine Kosten">
             <MonthInput optional value={form.fromMonth} onChange={(fromMonth) => setForm((f) => ({ ...f, fromMonth }))} />
           </Field>
           <Field
+            group
             label="Im Haus bis (optional)"
             hint={endBeforeStart ? <span className="text-danger">liegt vor dem Einzug</span> : "letzter Monat, zählt noch voll"}
           >
             <MonthInput optional min={form.fromMonth || undefined} value={form.toMonth} onChange={(toMonth) => setForm((f) => ({ ...f, toMonth }))} />
           </Field>
         </div>
-        <Field label="Farbe">
+        <Field group label="Farbe">
           <ColorPicker value={form.color} onChange={(color) => setForm((f) => ({ ...f, color }))} />
         </Field>
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
@@ -243,7 +254,7 @@ function CategoryDialog({ open, onOpenChange, category }: { open: boolean; onOpe
         <Field label="Name">
           <Input autoFocus value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
         </Field>
-        <Field label="Farbe">
+        <Field group label="Farbe">
           <ColorPicker value={form.color} onChange={(color) => setForm((f) => ({ ...f, color }))} />
         </Field>
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
@@ -256,81 +267,5 @@ function CategoryDialog({ open, onOpenChange, category }: { open: boolean; onOpe
         </div>
       </form>
     </Dialog>
-  );
-}
-
-function OstromCard() {
-  const { data } = useOstrom();
-  const sync = useApiMutation(() => api<{ notice: string | null }>("POST", "ostrom/sync?force=1"));
-  if (!data) return null;
-
-  return (
-    <Card className="lg:col-span-2">
-      <CardHeader
-        title={
-          <span className="flex items-center gap-2">
-            <Zap className="h-4 w-4 text-accent" /> Ostrom
-          </span>
-        }
-        subtitle={
-          !data.configured
-            ? "Nicht eingerichtet – Zugangsdaten in der Add-on-Konfiguration eintragen"
-            : data.lastError
-              ? `Fehler: ${data.lastError}`
-              : data.lastSync
-                ? `Zuletzt abgerufen ${new Date(data.lastSync).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })} · neue Monate werden automatisch geholt`
-                : "Eingerichtet – lege einen Nebenkostenposten „Automatisch aus Ostrom“ an"
-        }
-        action={
-          data.configured && (
-            <Button
-              size="sm"
-              disabled={sync.isPending}
-              onClick={() =>
-                sync.mutate(undefined, {
-                  onSuccess: (r) => (r.notice ? toast.info(r.notice) : toast.success("Ostrom abgerufen")),
-                })
-              }
-            >
-              <RefreshCw className={cn("h-3.5 w-3.5", sync.isPending && "animate-spin")} /> Abrufen
-            </Button>
-          )
-        }
-      />
-      {data.months.length > 0 && (
-        <div className="overflow-x-auto px-5 pb-4 pt-3">
-          <table className="w-full min-w-[480px] text-sm">
-            <thead>
-              <tr className="text-[12px] uppercase tracking-wide text-subtle">
-                <th className="py-2 text-left font-medium">Monat</th>
-                <th className="py-2 text-right font-medium">Verbrauch</th>
-                <th className="py-2 text-right font-medium">Energie</th>
-                <th className="py-2 text-right font-medium">Gebühren</th>
-                <th className="py-2 text-right font-medium">Gesamt</th>
-                <th className="py-2 text-right font-medium">Ø ct/kWh</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {data.months.slice(0, 12).map((m) => (
-                <tr key={m.month}>
-                  <td className="py-2">{monthLabel(m.month)}</td>
-                  <td className="py-2 text-right text-muted tnum">{m.kwh.toLocaleString("de-DE", { maximumFractionDigits: 1 })} kWh</td>
-                  <td className="py-2 text-right text-muted tnum">{formatEuro(m.energyAmount)}</td>
-                  <td className="py-2 text-right text-muted tnum">{formatEuro(m.feesAmount)}</td>
-                  <td className="py-2 text-right font-medium tnum">{formatEuro(m.amount)}</td>
-                  <td className="py-2 text-right text-subtle tnum">
-                    {m.kwh ? (m.amount / m.kwh).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "–"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="mt-3 text-xs text-subtle">
-            Berechnet aus Stundenverbrauch × Börsenpreis inkl. Steuern und Umlagen plus monatlicher Grundgebühr und Netzentgelt.
-            Kleine Abweichungen zur Ostrom-Rechnung sind möglich.
-          </p>
-        </div>
-      )}
-    </Card>
   );
 }

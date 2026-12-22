@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { KeyRound, Plus, Trash2, Zap } from "lucide-react";
+import { KeyRound, Trash2 } from "lucide-react";
 import type { Item, Rent } from "@shared/types.ts";
-import { activeShares, amountAt } from "@shared/calc.ts";
-import { api, useApiMutation, useCategories, useOstrom, usePersons } from "@/lib/api";
+import { activeShares, amountAt, isActive, nextDue } from "@shared/calc.ts";
+import { api, useApiMutation, useCategories, usePersons } from "@/lib/api";
 import { INTERVALS, centsToInput, currentMonth, formatEuro, intervalInfo, monthLabel, parseEuro } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Button, ConfirmButton, Dialog, Field, Input, MonthInput, Select } from "./ui";
@@ -11,13 +11,10 @@ function EuroInput({
   value,
   onChange,
   autoFocus,
-  onEnter,
 }: {
   value: string;
   onChange: (v: string) => void;
   autoFocus?: boolean;
-  /** eigene Aktion für die Enter-Taste (statt das umgebende Formular abzuschicken) */
-  onEnter?: () => void;
 }) {
   return (
     <div className="relative">
@@ -27,14 +24,6 @@ function EuroInput({
         placeholder="0,00"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        onKeyDown={
-          onEnter &&
-          ((e) => {
-            if (e.key !== "Enter") return;
-            e.preventDefault();
-            onEnter();
-          })
-        }
         className="pr-8 text-base tnum"
         aria-invalid={value !== "" && parseEuro(value) === null}
       />
@@ -44,9 +33,9 @@ function EuroInput({
 }
 
 /** Hinweis, was ein Betrag pro Monat und je Anteil bedeutet. */
-function useSplitHint(amount: number | null, interval: number): ReactNode {
+function useSplitHint(amount: number | null, interval: number, month: string): ReactNode {
   const { data: persons = [] } = usePersons();
-  const shares = activeShares(persons, currentMonth());
+  const shares = MONTH_RE.test(month) ? activeShares(persons, month) : 0;
   if (amount === null || shares === 0) return undefined;
   if (interval <= 1) {
     return (
@@ -71,6 +60,7 @@ function IntervalPicker({ value, onChange }: { value: number; onChange: (v: numb
         <button
           key={i.value}
           type="button"
+          aria-pressed={value === i.value}
           onClick={() => onChange(i.value)}
           className={cn(
             "h-9 rounded-lg border px-3 text-[13px] font-medium transition-colors",
@@ -86,6 +76,23 @@ function IntervalPicker({ value, onChange }: { value: number; onChange: (v: numb
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+/** Sinnvoller Vorschlag für „Gültig ab“: der laufende Monat, aber innerhalb der Laufzeit des Postens. */
+const defaultValidFrom = (item: Pick<Item, "startMonth" | "endMonth">) => {
+  const now = currentMonth();
+  if (now < item.startMonth) return item.startMonth;
+  return item.endMonth && now > item.endMonth ? item.endMonth : now;
+};
+
+/** Warum „Gültig ab“ nicht passt – oder ab wann der Betrag tatsächlich berechnet wird. */
+function validFromHint(item: Pick<Item, "interval" | "startMonth" | "endMonth">, validFrom: string): { error: boolean; text?: string } {
+  if (!MONTH_RE.test(validFrom)) return { error: true, text: "Bitte einen Monat wählen" };
+  if (validFrom < item.startMonth) return { error: true, text: `Der Posten beginnt erst im ${monthLabel(item.startMonth)}` };
+  if (item.endMonth && validFrom > item.endMonth) return { error: true, text: `Der Posten endet im ${monthLabel(item.endMonth)}` };
+  const due = nextDue(item, validFrom);
+  if (due !== validFrom) return { error: false, text: `Wird ab der nächsten Fälligkeit berechnet: ${monthLabel(due)}` };
+  return { error: false };
+}
+
 // ---------- Nebenkostenposten ----------
 export function ItemDialog({
   open,
@@ -100,8 +107,7 @@ export function ItemDialog({
 }) {
   const { data: categoriesData } = useCategories();
   const categories = categoriesData ?? [];
-  const { data: ostrom } = useOstrom();
-  const [form, setForm] = useState({ categoryId: "", interval: 1, startMonth: "", endMonth: "", amount: "", description: "", note: "", ostrom: false, inRent: false });
+  const [form, setForm] = useState({ categoryId: "", interval: 1, startMonth: "", endMonth: "", amount: "", description: "", note: "", inRent: false });
   const [newAmount, setNewAmount] = useState({ validFrom: "", amount: "" });
 
   // Formular nur beim Öffnen befüllen (bzw. sobald die Kategorien geladen sind)
@@ -115,10 +121,9 @@ export function ItemDialog({
             interval: item.interval,
             startMonth: item.startMonth,
             endMonth: item.endMonth ?? "",
-            amount: "",
+            amount: item.interval === 0 ? centsToInput(amountAt(item, item.startMonth)) : "",
             description: item.description,
             note: item.note,
-            ostrom: item.source === "ostrom",
             inRent: item.inRent,
           }
         : {
@@ -129,33 +134,33 @@ export function ItemDialog({
             amount: "",
             description: "",
             note: "",
-            ostrom: false,
             inRent: false,
           },
     );
-    setNewAmount({ validFrom: currentMonth(), amount: "" });
+    setNewAmount({ validFrom: item ? defaultValidFrom(item) : currentMonth(), amount: "" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, item?.id, defaultMonth, !!categoriesData]);
 
   const amount = parseEuro(form.amount);
-  const splitHint = useSplitHint(item ? amountAt(item, currentMonth()) : amount, form.interval);
+  const splitHint = useSplitHint(amount, form.interval, form.startMonth > currentMonth() ? form.startMonth : currentMonth());
   const hint = form.inRent ? (amount !== null ? "in der Miete enthalten – wird nicht aufgeteilt" : undefined) : splitHint;
+  // Ein Betrag genügt bei neuen und einmaligen Posten; laufende Posten haben eine Liste mit „Neuer Betrag ab“
+  const singleAmount = !item || form.interval === 0;
+  const term = { interval: form.interval as Item["interval"], startMonth: form.startMonth, endMonth: form.interval === 0 ? null : form.endMonth || null };
+  const pending = !singleAmount && newAmount.amount.trim() !== "";
+  const pendingCents = parseEuro(newAmount.amount);
+  const pendingFrom = validFromHint(term, newAmount.validFrom);
   const valid =
     !!form.categoryId &&
     MONTH_RE.test(form.startMonth) &&
-    (!form.endMonth || form.endMonth >= form.startMonth) &&
-    (item || form.ostrom ? true : amount !== null);
+    (!form.endMonth || form.interval === 0 || form.endMonth >= form.startMonth) &&
+    (!singleAmount || amount !== null) &&
+    (!pending || (pendingCents !== null && !pendingFrom.error));
 
   const save = useApiMutation(
-    async (body: { source: string | null } & Record<string, unknown>) => {
-      const r = await (item ? api("PUT", `items/${item.id}`, body) : api("POST", "items", body));
-      // Ostrom-Beträge sofort abrufen, damit der Posten nicht mit 0 € erscheint
-      if (body.source) await api("POST", "ostrom/sync");
-      return r;
-    },
+    (body: object) => (item ? api("PUT", `items/${item.id}`, body) : api("POST", "items", body)),
     item ? "Posten gespeichert" : "Posten angelegt",
   );
-  const addAmount = useApiMutation((b: { validFrom: string; amount: number }) => api("POST", `items/${item!.id}/amounts`, b), "Betrag gespeichert");
   const removeAmount = useApiMutation((aid: number) => api("DELETE", `items/${item!.id}/amounts/${aid}`), "Betrag entfernt");
   const removeItem = useApiMutation(() => api("DELETE", `items/${item!.id}`), "Posten gelöscht");
 
@@ -171,8 +176,9 @@ export function ItemDialog({
         amount,
         description: form.description,
         note: form.note,
-        source: form.ostrom ? "ostrom" : null,
         inRent: form.inRent,
+        // Betrag und Stammdaten in einem Schritt speichern, damit keine Eingabe verloren geht
+        newAmount: item && singleAmount ? { validFrom: form.startMonth, amount } : pending ? { validFrom: newAmount.validFrom, amount: pendingCents } : null,
       },
       { onSuccess: () => onOpenChange(false) },
     );
@@ -181,12 +187,9 @@ export function ItemDialog({
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
   const per = intervalInfo(form.interval).per;
-  const newAmountCents = parseEuro(newAmount.amount);
-  const canAddAmount = newAmountCents !== null && MONTH_RE.test(newAmount.validFrom) && !addAmount.isPending;
-  const submitNewAmount = () => {
-    if (!canAddAmount) return;
-    addAmount.mutate({ validFrom: newAmount.validFrom, amount: newAmountCents! }, { onSuccess: () => setNewAmount((n) => ({ ...n, amount: "" })) });
-  };
+  // Betrag zur ersten Fälligkeit; ältere Einträge (nach verschobenem Beginn) sind ohne Wirkung und werden nicht gezeigt
+  const baseAmount = item && ([...item.amounts].reverse().find((a) => a.validFrom <= item.startMonth) ?? item.amounts[0]);
+  const visibleAmounts = item ? item.amounts.filter((a) => a.id === baseAmount?.id || a.validFrom > item.startMonth).reverse() : [];
   const endBeforeStart = !!form.endMonth && form.endMonth < form.startMonth;
 
   return (
@@ -206,36 +209,27 @@ export function ItemDialog({
             ))}
           </Select>
         </Field>
-        {ostrom?.configured && (
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-bg/40 p-3">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]"
-              checked={form.ostrom}
-              onChange={(e) => setForm((f) => ({ ...f, ostrom: e.target.checked, interval: e.target.checked ? 1 : f.interval }))}
-            />
-            <span>
-              <span className="flex items-center gap-1.5 text-sm font-medium">
-                <Zap className="h-3.5 w-3.5 text-accent" /> Automatisch aus Ostrom
+        <Field
+          group
+          label="Turnus"
+          hint={
+            item && item.interval !== form.interval ? (
+              <span className="text-warn">
+                Gilt für alle Monate, auch rückwirkend: Die eingetragenen Beträge zählen dann {per ? `je ${per}` : "einmalig"}. Soll sich der
+                Turnus erst künftig ändern, beende den Posten und lege einen neuen an.
               </span>
-              <span className="mt-0.5 block text-xs text-subtle">
-                Monatskosten aus Smart-Meter-Verbrauch × stündlichem Preis inkl. Steuern, Grundgebühr und Netzentgelt. Der laufende Monat
-                wird mit dem Vormonat angesetzt, bis er abgeschlossen ist.
-              </span>
-            </span>
-          </label>
-        )}
-        {!form.ostrom && (
-          <Field label="Turnus">
-            <IntervalPicker value={form.interval} onChange={(interval) => setForm((f) => ({ ...f, interval }))} />
-          </Field>
-        )}
+            ) : undefined
+          }
+        >
+          <IntervalPicker value={form.interval} onChange={(interval) => setForm((f) => ({ ...f, interval }))} />
+        </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label={form.ostrom ? "Abrechnen ab" : form.interval === 0 ? "Monat" : "Erste Fälligkeit"}>
+          <Field group label={form.interval === 0 ? "Monat" : "Erste Fälligkeit"}>
             <MonthInput value={form.startMonth} onChange={(startMonth) => setForm((f) => ({ ...f, startMonth }))} />
           </Field>
           {form.interval !== 0 && (
             <Field
+              group
               label="Ende (optional)"
               hint={endBeforeStart ? <span className="text-danger">liegt vor der ersten Fälligkeit</span> : "– = läuft weiter"}
             >
@@ -243,9 +237,12 @@ export function ItemDialog({
             </Field>
           )}
         </div>
-        {!item && !form.ostrom && (
-          <Field label={form.interval === 0 ? "Betrag (ganzes Haus)" : `Betrag je ${per} (ganzes Haus)`} hint={hint ?? "z. B. 245,80"}>
-            <EuroInput autoFocus value={form.amount} onChange={(amount) => setForm((f) => ({ ...f, amount }))} />
+        {singleAmount && (
+          <Field
+            label={form.interval === 0 ? "Betrag (ganzes Haus)" : `Betrag je ${per} (ganzes Haus)`}
+            hint={hint ?? (form.interval === 0 ? "z. B. 245,80 – Guthaben mit Minus, z. B. -120,00" : "z. B. 245,80")}
+          >
+            <EuroInput autoFocus={!item} value={form.amount} onChange={(amount) => setForm((f) => ({ ...f, amount }))} />
           </Field>
         )}
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-bg/40 p-3">
@@ -271,48 +268,51 @@ export function ItemDialog({
           <Input placeholder="z. B. Vertragsnummer" value={form.note} onChange={set("note")} />
         </Field>
 
-        {item && (
+        {item && !singleAmount && (
           <div className="rounded-xl border border-line bg-bg/40 p-3">
             <p className="mb-2 text-[13px] font-medium text-muted">Beträge{per ? ` je ${per}` : ""}</p>
             <ul className="space-y-1">
-              {[...item.amounts].reverse().map((a) => (
+              {visibleAmounts.map((a) => (
                 <li key={a.id} className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-raised/60">
-                  <span className="flex-1 text-muted">ab {monthLabel(a.validFrom)}</span>
+                  <span className="flex-1 text-muted">ab {monthLabel(a.id === baseAmount?.id ? item.startMonth : a.validFrom)}</span>
                   <span className="font-medium tnum">{formatEuro(a.amount)}</span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7"
-                    aria-label="Betrag entfernen"
-                    disabled={item.amounts.length <= 1}
-                    onClick={() => removeAmount.mutate(a.id)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
+                  {a.id === baseAmount?.id ? (
+                    <span className="w-7" />
+                  ) : (
+                    <ConfirmButton
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      aria-label={`Betrag ab ${monthLabel(a.validFrom)} löschen`}
+                      disabled={removeAmount.isPending}
+                      title="Betrag löschen?"
+                      description={`${formatEuro(a.amount)} ab ${monthLabel(a.validFrom)} wird gelöscht. Ab dann gilt wieder der vorherige Betrag – auch in bereits abgeschlossenen Monaten.`}
+                      onConfirm={() => removeAmount.mutate(a.id)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </ConfirmButton>
+                  )}
                 </li>
               ))}
             </ul>
-            {item.interval !== 0 && !form.ostrom && (
-              <div className="mt-3 flex items-end gap-2 border-t border-line pt-3">
-                <Field label="Neu ab" className="w-[170px] shrink-0">
+            <div className="mt-3 border-t border-line pt-3">
+              <div className="flex items-end gap-2">
+                <Field group label="Neuer Betrag ab" className="w-[170px] shrink-0">
                   <MonthInput value={newAmount.validFrom} onChange={(validFrom) => setNewAmount((n) => ({ ...n, validFrom }))} />
                 </Field>
                 <Field label="Betrag" className="flex-1">
-                  <EuroInput value={newAmount.amount} onChange={(amount) => setNewAmount((n) => ({ ...n, amount }))} onEnter={submitNewAmount} />
+                  <EuroInput value={newAmount.amount} onChange={(amount) => setNewAmount((n) => ({ ...n, amount }))} />
                 </Field>
-                <Button
-                  type="button"
-                  size="icon"
-                  className="h-10 w-10 shrink-0"
-                  aria-label="Betrag hinzufügen"
-                  disabled={!canAddAmount}
-                  onClick={submitNewAmount}
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
               </div>
-            )}
+              <p className={cn("mt-1.5 text-xs", pending && (pendingFrom.error || pendingCents === null) ? "text-danger" : "text-subtle")}>
+                {pending && pendingFrom.error
+                  ? pendingFrom.text
+                  : pending && pendingCents === null
+                    ? "Bitte einen Betrag wie 245,80 eingeben"
+                    : [pending && pendingFrom.text, "Wird mit „Speichern“ übernommen. Derselbe Monat ersetzt den vorhandenen Betrag."].filter(Boolean).join(" · ")}
+              </p>
+            </div>
           </div>
         )}
 
@@ -345,35 +345,35 @@ export function ItemDialog({
 export function AmountDialog({ open, onOpenChange, item }: { open: boolean; onOpenChange: (o: boolean) => void; item: Item | null }) {
   const [form, setForm] = useState({ validFrom: "", amount: "" });
   useEffect(() => {
-    if (open && item) setForm({ validFrom: currentMonth(), amount: centsToInput(amountAt(item, currentMonth())) });
-  }, [open, item]);
+    if (!open || !item) return;
+    const validFrom = defaultValidFrom(item);
+    setForm({ validFrom, amount: centsToInput(amountAt(item, validFrom)) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, item?.id]);
 
   const amount = parseEuro(form.amount);
-  const hint = useSplitHint(amount, item?.interval ?? 1);
+  const hint = useSplitHint(amount, item?.interval ?? 1, form.validFrom);
   const save = useApiMutation((b: object) => api("POST", `items/${item!.id}/amounts`, b), "Betrag geändert");
   if (!item) return null;
   const per = intervalInfo(item.interval).per;
+  const from = validFromHint(item, form.validFrom);
 
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       title="Betrag ändern"
-      description={
-        item.interval > 1
-          ? `Der neue Betrag gilt ab der ersten Fälligkeit (${per}) ab dem gewählten Monat, bis du ihn wieder änderst.`
-          : "Der neue Betrag gilt ab dem gewählten Monat, bis du ihn wieder änderst."
-      }
+      description={`${item.description ? `${item.description}: ` : ""}Der neue Betrag gilt ab dem gewählten Monat, bis du ihn wieder änderst.`}
     >
       <form
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (amount !== null && MONTH_RE.test(form.validFrom))
+          if (amount !== null && !from.error)
             save.mutate({ validFrom: form.validFrom, amount }, { onSuccess: () => onOpenChange(false) });
         }}
       >
-        <Field label="Gültig ab">
+        <Field group label="Gültig ab" hint={from.text && <span className={cn(from.error && "text-danger")}>{from.text}</span>}>
           <MonthInput value={form.validFrom} onChange={(validFrom) => setForm((f) => ({ ...f, validFrom }))} />
         </Field>
         <Field label={`Neuer Betrag je ${per} (ganzes Haus)`} hint={hint}>
@@ -383,7 +383,7 @@ export function AmountDialog({ open, onOpenChange, item }: { open: boolean; onOp
           <Button type="button" onClick={() => onOpenChange(false)}>
             Abbrechen
           </Button>
-          <Button type="submit" variant="primary" disabled={amount === null || save.isPending}>
+          <Button type="submit" variant="primary" disabled={amount === null || from.error || save.isPending}>
             Speichern
           </Button>
         </div>
@@ -395,8 +395,9 @@ export function AmountDialog({ open, onOpenChange, item }: { open: boolean; onOp
 // ---------- Miete ----------
 export function RentDialog({ open, onOpenChange, rent }: { open: boolean; onOpenChange: (o: boolean) => void; rent?: Rent | null }) {
   const { data: persons = [] } = usePersons();
-  const tenants = persons.filter((p) => p.role === "tenant");
   const [form, setForm] = useState({ amount: "", validFrom: "", note: "" });
+  // Wer in dem Monat, ab dem die Miete gilt, im Haus wohnt, teilt sie sich
+  const tenants = persons.filter((p) => p.role === "tenant" && isActive(p, form.validFrom));
 
   useEffect(() => {
     if (!open) return;
@@ -438,19 +439,9 @@ export function RentDialog({ open, onOpenChange, rent }: { open: boolean; onOpen
             ) : undefined
           }
         >
-          <div className="relative">
-            <Input
-              inputMode="decimal"
-              autoFocus
-              placeholder="0,00"
-              value={form.amount}
-              onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
-              className="pr-8 text-base tnum"
-            />
-            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-subtle">€</span>
-          </div>
+          <EuroInput autoFocus value={form.amount} onChange={(amount) => setForm((f) => ({ ...f, amount }))} />
         </Field>
-        <Field label="Gültig ab">
+        <Field group label="Gültig ab">
           <MonthInput value={form.validFrom} onChange={(validFrom) => setForm((f) => ({ ...f, validFrom }))} />
         </Field>
         <Field label="Notiz (optional)">

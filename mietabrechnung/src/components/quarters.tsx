@@ -1,11 +1,11 @@
 import { Link } from "wouter";
 import { ArrowRight } from "lucide-react";
 import type { QuarterReport, Report } from "@shared/types.ts";
-import { buildQuarters, isActive, quarterOf, transferWindow } from "@shared/calc.ts";
+import { buildQuarters, isActive, transferWindow } from "@shared/calc.ts";
 import { usePersons, useReport } from "@/lib/api";
-import { addMonths, currentMonth, formatEuro, monthLabel, monthShort, quarterLabel, quarterRange } from "@/lib/format";
+import { currentMonth, formatEuro, monthLabel, monthShort, quarterLabel, quarterRange } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { Avatar, Badge, Card, CardHeader, Dot } from "./ui";
+import { Badge, Card, CardHeader, Dot } from "./ui";
 
 const STATUS: Record<QuarterReport["status"], { label: string; className: string }> = {
   past: { label: "abgeschlossen", className: "" },
@@ -42,6 +42,11 @@ export function TenantTransferCard({ month, onSelectMonth, className }: { month:
       <CardHeader
         title="Monatliche Überweisung Nebenkosten"
         subtitle={`${tenants.map((t) => t.name).join(" + ")} zusammen, ohne Miete · Beträge in\u00a0€`}
+        action={
+          <Link href="/endabrechnung" className="flex shrink-0 items-center gap-1 text-[13px] font-medium text-accent hover:underline">
+            Je Mieter <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        }
       />
       <div className="grid grid-cols-1 gap-3 p-5 min-[360px]:grid-cols-2 lg:grid-cols-4">
         {buildQuarters(report, currentMonth()).map((q) => (
@@ -83,62 +88,6 @@ export function TenantTransferCard({ month, onSelectMonth, className }: { month:
               </div>
               <p className="mt-1 text-lg font-semibold tracking-tight tnum">{formatEuro(together(q.persons))}</p>
             </div>
-          </div>
-        ))}
-      </div>
-    </Card>
-  );
-}
-
-/** Übersicht: Nebenkosten-Abschlag des laufenden und des nächsten Quartals je Mieter. */
-export function QuarterForecastCard({ month, className }: { month: string; className?: string }) {
-  const q = quarterOf(month);
-  const next = quarterOf(addMonths(q.to, 1));
-  const { data: report } = useReport(q.from, next.to);
-  if (!report) return null;
-  const quarters = buildQuarters(report, currentMonth());
-  const tenants = report.persons.filter((p) => p.role === "tenant");
-  if (tenants.length === 0) return null;
-
-  return (
-    <Card className={className}>
-      <CardHeader
-        title="Quartalsabschlag Nebenkosten"
-        subtitle="Voraussichtlicher Nebenkosten-Anteil je Mieter – aus den laufenden Posten hochgerechnet, ohne Miete"
-        action={
-          <Link href="/endabrechnung" className="flex shrink-0 items-center gap-1 text-[13px] font-medium text-accent hover:underline">
-            Alle Quartale <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        }
-      />
-      <div className="grid gap-3 p-5 sm:grid-cols-2">
-        {quarters.map((qr) => (
-          <div key={qr.key} className="rounded-xl border border-line bg-bg/40 p-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-semibold">
-                {quarterLabel(qr)} <span className="ml-1 font-normal text-subtle">{quarterRange(qr)}</span>
-              </p>
-              <QuarterStatus status={qr.status} />
-            </div>
-            <ul className="mt-3 space-y-2">
-              {tenants.map((t) => (
-                <li key={t.id} className="flex items-center gap-2.5">
-                  <Avatar name={t.name} color={t.color} size="sm" />
-                  <span className="flex-1 text-sm text-muted">{t.name}</span>
-                  <span className="text-lg font-semibold tracking-tight tnum">{formatEuro(qr.persons[t.id].costs)}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-3 border-t border-line pt-3 text-xs text-subtle tnum">
-              Haus gesamt {formatEuro(qr.costTotal)}
-              {qr.costMonths > 0 && (
-                <>
-                  {" "}
-                  · ≈ {formatEuro(Math.round(qr.persons[tenants[0].id].costs / qr.costMonths))} je Mieter und Monat
-                  {qr.costMonths < 3 && ` (${qr.costMonths} von 3 Monaten mit Kosten)`}
-                </>
-              )}
-            </p>
           </div>
         ))}
       </div>

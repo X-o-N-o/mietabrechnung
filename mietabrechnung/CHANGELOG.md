@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.8.0
+
+**Eingaben**
+
+- Posten bearbeiten: Ein neuer Betrag wird mit „Speichern“ übernommen und geht nicht mehr verloren.
+- „Betrag ändern“ schlägt bei geplanten Posten den ersten Monat des Postens vor. Monate außerhalb der
+  Laufzeit werden abgelehnt, statt ohne Wirkung gespeichert zu werden. Bei Jahres- und Quartalsposten
+  steht dabei, ab welcher Fälligkeit der neue Betrag berechnet wird.
+- Der Betrag einmaliger Posten lässt sich ändern.
+- Ein Klick auf eine Beschriftung (z. B. „Turnus“) löst keine Auswahl mehr aus. Ein geänderter Turnus
+  weist darauf hin, dass er rückwirkend gilt.
+- Beträge löschen fragt nach; der Betrag zur ersten Fälligkeit bleibt immer erhalten.
+- Ein leeres Feld „Anteile“ wird nicht mehr als 0 gespeichert, unplausibel große Beträge werden abgelehnt.
+
+**Anzeige**
+
+- Posten tragen ihre Beschreibung als Titel, die Kategorie steht darunter.
+- Kategorie-Diagramme rechnen Guthaben ein; in der Übersicht lässt sich die Legende aufklappen.
+- Behoben: abgeschnittene Legende in der Statistik, überlagerte Texte in der Postenliste auf dem Handy.
+- Die Seite „Miete“ berücksichtigt Ein- und Auszug.
+- Endabrechnung, PDF und CSV: Die Zeile „Gesamt“ heißt „Von den Mietern zu zahlen“ und enthält nur noch
+  die Mieter. Was die Besitzer tragen, steht unter „Alle Nebenkosten je Anteil“.
+- Ist der Server nicht erreichbar, erscheint eine Fehlermeldung statt „noch keine Daten“.
+- Besser lesbare graue Schrift, Bedienung per Tastatur und Vorlesefunktion verbessert.
+
+**Entfernt**
+
+- Karte „Quartalsabschlag“ in der Übersicht (die Quartale je Mieter stehen in der Endabrechnung).
+- Ostrom-Anbindung samt Zugangsdaten in der Add-on-Konfiguration.
+
+**Technik**
+
+- Backups halten das Add-on kurz an (`backup: cold`), die Datenbank wird beim Beenden sauber geschlossen.
+- Gelöschte Standard-Personen und -Kategorien kommen nach einem Neustart nicht zurück.
+- Sicherheitsupdates für `body-parser` und `qs`.
+
 ## 1.7.0
 
 - Übersicht: Unter der gemeinsamen Karte der Mieter zeigt **„Monatliche Überweisung Nebenkosten“**

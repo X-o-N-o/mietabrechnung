@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { KeyRound, Pencil, Plus, Receipt, Repeat, Trash2, TrendingUp, Zap } from "lucide-react";
+import { KeyRound, Pencil, Plus, Receipt, Repeat, Trash2, TrendingUp } from "lucide-react";
 import type { Item } from "@shared/types.ts";
-import { activeShares, amountAt } from "@shared/calc.ts";
+import { activeShares, chargedAmount, nextChange } from "@shared/calc.ts";
 import { api, useApiMutation, useCategories, useItems, usePersons, useReport } from "@/lib/api";
 import { currentMonth, formatEuro, intervalInfo, monthLabel } from "@/lib/format";
 import { Badge, Button, Card, ConfirmButton, Dot, Empty, PageHeader, Stat } from "@/components/ui";
@@ -16,10 +16,11 @@ export default function CostsPage() {
   const [dialog, setDialog] = useState<{ open: boolean; itemId?: number }>({ open: false });
   const [amountDialog, setAmountDialog] = useState<{ open: boolean; itemId?: number }>({ open: false });
 
-  const { data: items = [], isLoading } = useItems();
+  const { data: items = [], isPending } = useItems();
   const { data: categories = [] } = useCategories();
   const { data: persons = [] } = usePersons();
   const { data: report } = useReport(now, now);
+  const title = (i: Item) => i.description || catById.get(i.categoryId)?.name || "Unbekannt";
   const catById = new Map(categories.map((c) => [c.id, c]));
   const totalShares = activeShares(persons, now);
   const remove = useApiMutation((id: number) => api("DELETE", `items/${id}`), "Posten gelöscht");
@@ -52,13 +53,18 @@ export default function CostsPage() {
   const editing = items.find((i) => i.id === dialog.itemId) ?? null;
   const changing = items.find((i) => i.id === amountDialog.itemId) ?? null;
 
+  const header = (
+    <PageHeader title="Nebenkosten" subtitle="Wiederkehrende Posten des ganzen Hauses – laufen automatisch weiter">
+      <Button variant="primary" onClick={() => setDialog({ open: true })}>
+        <Plus className="h-4 w-4" /> Posten
+      </Button>
+    </PageHeader>
+  );
+  if (isPending || !report) return header;
+
   return (
     <>
-      <PageHeader title="Nebenkosten" subtitle="Wiederkehrende Posten des ganzen Hauses – laufen automatisch weiter">
-        <Button variant="primary" onClick={() => setDialog({ open: true })}>
-          <Plus className="h-4 w-4" /> Posten
-        </Button>
-      </PageHeader>
+      {header}
 
       <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-3">
         <Stat
@@ -84,6 +90,7 @@ export default function CostsPage() {
           {[{ id: "all", name: "Alle", color: "" }, ...categories.map((c) => ({ ...c, id: String(c.id) }))].map((c) => (
             <button
               key={c.id}
+              aria-pressed={category === c.id}
               onClick={() => setCategory(c.id)}
               className={cn(
                 "flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors",
@@ -97,7 +104,7 @@ export default function CostsPage() {
         </div>
       )}
 
-      {!isLoading && items.length === 0 ? (
+      {items.length === 0 ? (
         <Card>
           <Empty
             icon={<Repeat className="h-5 w-5" />}
@@ -127,65 +134,55 @@ export default function CostsPage() {
                     const cat = catById.get(i.categoryId);
                     const info = intervalInfo(i.interval);
                     const ref = g.key === "planned" ? i.startMonth : g.key === "ended" ? (i.endMonth ?? i.startMonth) : now;
-                    const current = amountAt(i, ref);
+                    const current = chargedAmount(i, ref);
                     const perMonth = i.interval > 0 ? Math.round(current / i.interval) : current;
-                    const pendingChange = i.source ? undefined : i.amounts.find((a) => a.validFrom > now && a.validFrom > i.startMonth);
+                    const change = g.key === "ended" ? null : nextChange(i, ref);
+                    const period =
+                      i.interval === 0
+                        ? monthLabel(i.startMonth)
+                        : `${i.startMonth > now ? "ab" : "seit"} ${monthLabel(i.startMonth)}${i.endMonth ? ` bis ${monthLabel(i.endMonth)}` : ""}`;
+                    const side =
+                      i.interval > 1
+                        ? `≈ ${formatEuro(perMonth)} / Monat`
+                        : !i.inRent && totalShares > 0
+                          ? `${formatEuro(Math.round(current / totalShares))} je Anteil`
+                          : "";
                     return (
-                      <li key={i.id} className={cn("group flex items-start gap-3 px-4 py-3.5 sm:items-center sm:px-5", g.key === "ended" && "opacity-70")}>
-                        <Dot color={cat?.color ?? "#64748b"} className="mt-1.5 sm:mt-0" />
-                        <button className="min-w-0 flex-1 text-left" onClick={() => setDialog({ open: true, itemId: i.id })}>
-                          <div className="flex items-baseline justify-between gap-3">
-                            <p className="truncate text-sm font-medium">{cat?.name ?? "Unbekannt"}</p>
-                            <p className="whitespace-nowrap text-sm font-semibold tnum">
-                              {formatEuro(current)}
-                              {info.per && <span className="font-normal text-subtle"> / {info.per}</span>}
-                            </p>
-                          </div>
-                          <div className="mt-1 flex items-center justify-between gap-3">
-                            <p className="flex min-w-0 items-center gap-2 text-xs text-subtle">
-                              {i.source === "ostrom" ? (
-                                <Badge className="shrink-0 gap-1 bg-accent/15 text-accent">
-                                  <Zap className="h-3 w-3" /> Ostrom
-                                </Badge>
-                              ) : (
-                                <Badge className="shrink-0">{info.label}</Badge>
-                              )}
-                              {i.inRent && (
-                                <Badge className="shrink-0 gap-1" >
-                                  <KeyRound className="h-3 w-3" /> in Miete
-                                </Badge>
-                              )}
-                              <span className="truncate">
-                                {[
-                                  i.description,
-                                  i.interval === 0
-                                    ? monthLabel(i.startMonth)
-                                    : `seit ${monthLabel(i.startMonth)}${i.endMonth ? ` bis ${monthLabel(i.endMonth)}` : ""}`,
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
+                      <li key={i.id} className={cn("group flex items-center transition-colors hover:bg-raised/40", g.key === "ended" && "opacity-70")}>
+                        <button
+                          className="flex min-w-0 flex-1 items-start gap-3 px-4 py-3.5 text-left sm:px-5"
+                          onClick={() => setDialog({ open: true, itemId: i.id })}
+                        >
+                          <Dot color={cat?.color ?? "#64748b"} className="mt-1.5" />
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-baseline justify-between gap-3">
+                              <span className="line-clamp-2 hyphens-auto text-sm font-medium [overflow-wrap:anywhere] sm:line-clamp-1">{title(i)}</span>
+                              <span className="whitespace-nowrap text-sm font-semibold tnum">
+                                {formatEuro(current)}
+                                {info.per && <span className="font-normal text-subtle"> / {info.per}</span>}
                               </span>
-                            </p>
-                            <p className="whitespace-nowrap text-xs text-subtle tnum">
-                              {i.inRent
-                                ? i.interval > 1
-                                  ? `≈ ${formatEuro(perMonth)} / Monat · nicht umgelegt`
-                                  : "nicht umgelegt"
-                                : i.interval > 1
-                                ? `≈ ${formatEuro(perMonth)} / Monat`
-                                : totalShares > 0
-                                  ? `${formatEuro(Math.round(current / totalShares))} je Anteil`
-                                  : ""}
-                            </p>
-                          </div>
-                          {pendingChange && (
-                            <p className="mt-1.5 text-xs font-medium text-accent">
-                              Ab {monthLabel(pendingChange.validFrom)}: {formatEuro(pendingChange.amount)}
-                            </p>
-                          )}
+                            </span>
+                            <span className="mt-1 flex items-start justify-between gap-3 text-xs text-subtle">
+                              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                                <Badge className="shrink-0">{info.label}</Badge>
+                                {i.inRent && (
+                                  <Badge className="shrink-0 gap-1">
+                                    <KeyRound className="h-3 w-3" /> in Miete
+                                  </Badge>
+                                )}
+                                <span>{[i.description && cat?.name, period].filter(Boolean).join(" · ")}</span>
+                              </span>
+                              <span className="shrink-0 whitespace-nowrap pt-0.5 tnum">{side}</span>
+                            </span>
+                            {change && (
+                              <span className="mt-1.5 block text-xs font-medium text-accent">
+                                Ab {monthLabel(change.month)}: {formatEuro(change.amount)}
+                              </span>
+                            )}
+                          </span>
                         </button>
-                        <div className="hidden sm:flex sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
-                          {i.interval !== 0 && !i.source && (
+                        <div className="row-actions hidden w-[7.5rem] shrink-0 justify-end pr-3 sm:flex">
+                          {i.interval !== 0 && (
                             <Button variant="ghost" size="icon" aria-label="Betrag ändern" title="Betrag ändern" onClick={() => setAmountDialog({ open: true, itemId: i.id })}>
                               <TrendingUp className="h-4 w-4" />
                             </Button>
@@ -198,7 +195,7 @@ export default function CostsPage() {
                             size="icon"
                             aria-label="Löschen"
                             title="Posten löschen?"
-                            description={`${cat?.name ?? "Der Posten"} wird mit allen Beträgen gelöscht – auch rückwirkend aus allen Abrechnungen. Wenn er nur nicht mehr anfällt, trage stattdessen ein Ende ein.`}
+                            description={`„${title(i)}“ wird mit allen Beträgen gelöscht – auch rückwirkend aus allen Abrechnungen. Wenn er nur nicht mehr anfällt, trage stattdessen ein Ende ein.`}
                             onConfirm={() => remove.mutate(i.id)}
                           >
                             <Trash2 className="h-4 w-4" />

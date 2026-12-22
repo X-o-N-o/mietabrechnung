@@ -32,16 +32,15 @@ die übrigen Personen verteilt. Wohnt in einem Monat kein Mieter im Haus, fällt
 
 Nicht alle Hauskosten werden umgelegt. Ein Posten mit dem Haken **„In der Miete enthalten“** wird
 erfasst und ausgewiesen, aber niemandem berechnet: Er erhöht weder den Nebenkosten-Anteil der
-Mieter noch den Quartalsabschlag. In der Endabrechnung stehen diese Kosten in einem eigenen Block.
+Mieter noch die Quartalssummen. In der Endabrechnung stehen diese Kosten in einem eigenen Block.
 
-## Quartalsabschlag (Prognose)
+## Quartale und Prognose
 
 Weil wiederkehrende Posten automatisch weiterlaufen, kennt die App auch die Kosten künftiger
-Monate. Daraus ergibt sich je Kalenderquartal der voraussichtliche Nebenkosten-Anteil jedes
-Mieters – der **Quartalsabschlag**, ohne Miete. Die Übersicht zeigt das laufende und das nächste
-Quartal, die Endabrechnung alle vier Quartale des Jahres. Abgeschlossene Quartale zeigen die
-tatsächlich eingetragenen Werte; laufende und künftige sind als „Prognose“ markiert und ändern
-sich, sobald ein Betrag angepasst wird. Die vier Quartale ergeben zusammen exakt die Jahressumme.
+Monate. Die **Endabrechnung** zeigt für alle vier Quartale des Jahres den Nebenkosten-Anteil je
+Mieter, ohne Miete. Abgeschlossene Quartale zeigen die eingetragenen Werte; laufende und künftige
+sind hochgerechnet und ändern sich, sobald ein Betrag angepasst wird. Die vier Quartale ergeben
+zusammen exakt die Jahressumme.
 
 ## Monatliche Überweisung
 
@@ -49,23 +48,18 @@ Die Übersicht zeigt für vier Quartale, was alle Mieter zusammen je Monat an Ne
 ohne Miete, und darunter die Summe je Quartal. Gezeigt wird das Kalenderjahr des gewählten Monats;
 im Einzugsjahr beginnt die Anzeige mit dem Quartal des Einzugs.
 
-## Ostrom (dynamischer Stromtarif)
+## Beträge ändern, Nachzahlungen und Guthaben
 
-Optional können die Stromkosten automatisch aus Ostrom kommen. Dafür im
-[Ostrom-Entwicklerportal](https://developer.ostrom-api.io) einen „Production Client“ anlegen und
-Client-ID und Secret in der Add-on-Konfiguration eintragen (Vertragsnummer nur bei mehreren Verträgen).
-Danach beim Posten „Strom“ die Option „Automatisch aus Ostrom“ aktivieren.
-
-Je abgeschlossenem Monat: Σ Stundenverbrauch × (Börsenpreis + Steuern/Umlagen) + Grundgebühr +
-Netzentgelt. Der laufende Monat wird mit dem Vormonat angesetzt.
-
-Damit Ostrom den Zugang nicht sperrt, fragt die App sparsam an: nur fehlende abgeschlossene Monate
-und – für nachgelieferte Messwerte – Monate bis 7 Tage nach Monatsende höchstens einmal täglich.
-Im Normalbetrieb sind das wenige Anfragen am Monatsanfang, sonst keine. Jede Anfrage steht im Add-on-Log.
+- Ein neuer Betrag gilt ab dem gewählten Monat. Derselbe Monat ersetzt den vorhandenen Betrag –
+  so lässt sich auch ein Tippfehler im ersten Betrag korrigieren.
+- Der Betrag zur ersten Fälligkeit kann ersetzt, aber nicht gelöscht werden.
+- Nachzahlungen und Guthaben aus Jahresabrechnungen als **einmaligen** Posten eintragen,
+  Guthaben mit Minus (z. B. `-120,00`).
 
 ## Daten
 
 Die Datenbank liegt unter `/data/mietabrechnung.db` und ist in Home-Assistant-Backups enthalten.
+Für ein Backup hält Home Assistant das Add-on kurz an, damit die Datenbank vollständig gesichert wird.
 
 ## Zugriff
 

@@ -6,7 +6,7 @@ import { addMonths, currentMonth, formatEuro, intervalInfo, monthLabel, percentC
 import { Avatar, Badge, Button, Card, CardHeader, Delta, Dot, Empty, MonthPicker, PageHeader, Stat } from "@/components/ui";
 import { ItemDialog } from "@/components/dialogs";
 import { CategoryPie, RentSplitChart, type CategorySlice } from "@/components/charts";
-import { QuarterForecastCard, TenantTransferCard } from "@/components/quarters";
+import { TenantTransferCard } from "@/components/quarters";
 import { cn } from "@/lib/cn";
 import { isActive } from "@shared/calc.ts";
 
@@ -39,7 +39,7 @@ export default function Dashboard() {
   // Tortendiagramm: alle Hauskosten des Monats je Kategorie, mit den einzelnen Posten für den Tooltip
   const sliceById = new Map<number, CategorySlice>();
   for (const { item, amount } of monthCosts) {
-    if (!item || amount <= 0) continue;
+    if (!item) continue;
     const cat = catById.get(item.categoryId);
     const slice =
       sliceById.get(item.categoryId) ??
@@ -188,15 +188,13 @@ export default function Dashboard() {
         />
       </div>
 
-      <QuarterForecastCard month={month} className="mt-4" />
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-5">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5">
         {/* Monatliche Kosten: in der Miete enthalten / on top */}
         <Card className="lg:col-span-3">
           <CardHeader title="Monatliche Kosten" subtitle="Letzte 12 Monate · ganzes Haus, in der Miete enthalten und on top" />
           <div className="px-3 pb-4 pt-4 sm:px-5">
             {report.totals.costs || report.totals.included ? (
-              <RentSplitChart report={report} height={330} />
+              <RentSplitChart report={report} height={390} />
             ) : (
               <Empty icon={<Receipt className="h-5 w-5" />} title="Noch keine Daten" text="Sobald Nebenkosten erfasst sind, erscheint hier der Verlauf." />
             )}
@@ -205,7 +203,7 @@ export default function Dashboard() {
 
         {/* Kosten nach Kategorie */}
         <Card className="lg:col-span-2">
-          <CardHeader title="Kosten nach Kategorie" subtitle={`${monthLabel(month)} · Segment zeigt die Posten`} />
+          <CardHeader title="Kosten nach Kategorie" subtitle={`${monthLabel(month)} · Posten beim Überfahren oder Aufklappen`} />
           <div className="px-5 pb-5 pt-4">
             {slices.length ? (
               <CategoryPie slices={slices} />
@@ -251,9 +249,9 @@ export default function Dashboard() {
                       >
                         <Dot color={cat?.color ?? "#64748b"} />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium">{cat?.name ?? "Unbekannt"}</p>
+                          <p className="truncate text-sm font-medium">{c!.description || cat?.name || "Unbekannt"}</p>
                           <p className="truncate text-xs text-subtle">
-                            {[c!.inRent ? "in Miete enthalten" : "", info.label + (c!.interval > 1 ? " · anteilig" : ""), c!.description]
+                            {[c!.description && cat?.name, info.label + (c!.interval > 1 ? " · anteilig" : ""), c!.inRent ? "in Miete enthalten" : ""]
                               .filter(Boolean)
                               .join(" · ")}
                           </p>

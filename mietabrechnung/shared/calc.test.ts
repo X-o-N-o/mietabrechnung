@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeShares, amountAt, buildQuarters, buildReport, expandItems, isActive, quarterOf, rentForMonth, splitCents, transferWindow } from "./calc.ts";
+import { activeShares, amountAt, buildQuarters, buildReport, chargedAmount, expandItems, isActive, nextChange, nextDue, quarterOf, rentForMonth, splitCents, transferWindow } from "./calc.ts";
 import type { Item, Person } from "./types.ts";
 
 const persons: Person[] = [
@@ -78,7 +78,7 @@ test("buildReport: Miete nur Mieter, Nebenkosten durch 4, Summen konsistent", ()
 });
 
 const item = (p: Partial<Item>): Item => ({
-  id: 1, categoryId: 1, description: "", note: "", interval: 1, startMonth: "2026-01", endMonth: null, source: null, inRent: false,
+  id: 1, categoryId: 1, description: "", note: "", interval: 1, startMonth: "2026-01", endMonth: null, inRent: false,
   amounts: [{ id: 1, validFrom: "2026-01", amount: 10000 }], ...p,
 });
 const sumBy = (cs: { month: string; amount: number }[]) =>
@@ -150,7 +150,6 @@ test("buildQuarters: Quartalssummen ergeben die Jahressumme, Status und Prognose
   }
   // Q1: 3 × 130 € Strom + 3 × 19,25 € Wasser = 447,75 € → je Person 111,94 € (Rundung auf Cent, Summe exakt)
   assert.equal(quarters[0].costTotal, 3 * 13000 + 3 * 1925);
-  assert.deepEqual(quarters.map((q) => q.costMonths), [3, 3, 3, 3]);
   assert.equal(persons.reduce((s, p) => s + quarters[0].persons[p.id].costs, 0), quarters[0].costTotal);
   // Q3 rechnet schon mit dem ab Juli geänderten Betrag
   assert.equal(quarters[2].costTotal, 3 * 15001 + 3 * 1925);
@@ -229,8 +228,44 @@ test("transferWindow: Kalenderjahr, im Einzugsjahr ab dem Einzugsquartal", () =>
   assert.deepEqual(transferWindow("2026-12", moved), { from: "2026-10", to: "2027-09" });
   assert.deepEqual(transferWindow("2027-01", moved), { from: "2027-01", to: "2027-12" });
   assert.deepEqual(transferWindow("2028-06", moved), { from: "2028-01", to: "2028-12" });
+  // Jahre vor dem Einzug zeigen sich selbst, nicht das Einzugsjahr
+  assert.deepEqual(transferWindow("2025-05", moved), { from: "2025-01", to: "2025-12" });
   // Wohnt ein Mieter schon immer im Haus, bleibt es beim Kalenderjahr
   assert.deepEqual(transferWindow("2026-12", [moved[0], tenants[1]]), { from: "2026-01", to: "2026-12" });
   // Der früheste Einzug zählt
   assert.deepEqual(transferWindow("2026-12", [moved[0], { ...moved[1], fromMonth: "2026-05" }]), { from: "2026-04", to: "2027-03" });
+});
+
+test("splitCents: Extra-Cent verteilt sich auch bei abwesenden Personen gleichmäßig", () => {
+  const got = [0, 0, 0, 0];
+  for (let off = 0; off < 400; off++) splitCents(101, [1, 1, 0, 0], off).forEach((v, i) => (got[i] += v));
+  assert.deepEqual(got, [20200, 20200, 0, 0]);
+});
+
+test("Betragsänderung bei Jahresposten: angezeigt wird der berechnete Betrag, die Änderung ab der nächsten Fälligkeit", () => {
+  const it = item({ interval: 12, startMonth: "2027-01", amounts: [{ id: 1, validFrom: "2027-01", amount: 60000 }, { id: 2, validFrom: "2027-06", amount: 72000 }] });
+  assert.equal(nextDue(it, "2027-06"), "2028-01");
+  assert.equal(nextDue(it, "2027-01"), "2027-01");
+  assert.equal(chargedAmount(it, "2027-06"), 60000);
+  assert.equal(chargedAmount(it, "2028-01"), 72000);
+  assert.deepEqual(nextChange(it, "2027-06"), { month: "2028-01", amount: 72000 });
+  assert.equal(nextChange(it, "2028-01"), null);
+  assert.equal(nextChange({ ...it, endMonth: "2027-12" }, "2027-06"), null, "nach dem Ende wirkt keine Änderung mehr");
+  // stimmt mit der eigentlichen Berechnung überein
+  const m = sumBy(expandItems([it], "2027-01", "2028-12"));
+  assert.equal(m["2027-12"], 5000);
+  assert.equal(m["2028-01"], 6000);
+});
+
+test("Geplanter Posten: vor der ersten Fälligkeit gilt der Startbetrag, Änderungen danach werden erkannt", () => {
+  const it = item({ startMonth: "2027-01", amounts: [{ id: 1, validFrom: "2027-01", amount: 13000 }, { id: 2, validFrom: "2027-04", amount: 16000 }] });
+  assert.equal(chargedAmount(it, "2026-12"), 13000);
+  assert.deepEqual(nextChange(it, "2026-12"), { month: "2027-04", amount: 16000 });
+});
+
+test("Guthaben: negative Beträge mindern den Anteil und gehen exakt auf", () => {
+  const credit = item({ id: 9, interval: 0, startMonth: "2027-12", amounts: [{ id: 9, validFrom: "2027-12", amount: -10001 }] });
+  const r = buildReport("2027-12", "2027-12", persons, cats, [], expandItems([credit], "2027-12", "2027-12"));
+  assert.equal(r.totals.costs, -10001);
+  assert.equal(persons.reduce((s, p) => s + r.totals.perPerson[p.id].costs, 0), -10001);
 });
